@@ -158,6 +158,25 @@ func TestResolveInitConfigPath(t *testing.T) {
 		testastic.Equal(t, DefaultFile, resolvedPath)
 	})
 
+	t.Run("ignores parent config outside git repositories", func(t *testing.T) {
+		// given: a directory outside git whose parent has a stray config file
+		workspacePath := t.TempDir()
+		err := os.WriteFile(filepath.Join(workspacePath, DefaultFile), []byte(SchemaDirective()+"\n"), 0o644)
+		testastic.NoError(t, err)
+
+		childDir := filepath.Join(workspacePath, "project")
+		err = os.MkdirAll(childDir, 0o755)
+		testastic.NoError(t, err)
+		t.Chdir(childDir)
+
+		// when: resolving the default init destination
+		resolvedPath, resolveErr := resolveInitPath(t.Context(), "")
+
+		// then: init writes in the current directory without consulting parent configs
+		testastic.NoError(t, resolveErr)
+		testastic.Equal(t, DefaultFile, resolvedPath)
+	})
+
 	t.Run("does not reuse config outside the repository root", func(t *testing.T) {
 		// given: a git repository nested under a parent directory with an unrelated config file
 		workspacePath := t.TempDir()

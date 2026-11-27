@@ -12,7 +12,7 @@ Examples:
   yeet init --config .yeet.release.yaml
 
 Flags:
-      --config string   path to config file (default: nearest ancestor .yeet.yaml)
+      --config string   path to config file (default: repository root or current directory .yeet.yaml)
   -h, --help            help for init
 
 Global Flags:

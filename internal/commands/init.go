@@ -38,7 +38,7 @@ different path.`,
 		&configFile,
 		"config",
 		"",
-		"path to config file (default: nearest ancestor .yeet.yaml)",
+		"path to config file (default: repository root or current directory .yeet.yaml)",
 	)
 
 	return cmd

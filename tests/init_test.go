@@ -223,4 +223,35 @@ func TestInit(t *testing.T) {
 		testastic.AssertFile(t, "testdata/init/verbose/stdout.expected.txt", result.Stdout)
 		testastic.AssertFile(t, "testdata/init/verbose/stderr.expected.txt", result.Stderr)
 	})
+
+	t.Run("writes config in current directory outside git even when parent has config", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a non-git child directory below a parent directory with a stray config
+		parentDir := t.TempDir()
+		parentConfigPath := filepath.Join(parentDir, ".yeet.yaml")
+
+		const strayContent = "# stray parent config\n"
+
+		err := os.WriteFile(parentConfigPath, []byte(strayContent), 0o600)
+		testastic.NoError(t, err)
+
+		childDir := filepath.Join(parentDir, "project")
+		err = os.MkdirAll(childDir, 0o750)
+		testastic.NoError(t, err)
+
+		// when: running `yeet init` from the child directory
+		result := binary.RunWithOptions(t, []string{"init"}, testastic.WithRunWorkDir(childDir))
+
+		// then: init writes ./.yeet.yaml in the child directory without touching the parent config
+		testastic.Equal(t, 0, result.ExitCode)
+
+		childContent, readErr := os.ReadFile(filepath.Join(childDir, ".yeet.yaml"))
+		testastic.NoError(t, readErr)
+		testastic.Contains(t, string(childContent), "targets:")
+
+		parentContent, readErr := os.ReadFile(parentConfigPath)
+		testastic.NoError(t, readErr)
+		testastic.Equal(t, strayContent, string(parentContent))
+	})
 }

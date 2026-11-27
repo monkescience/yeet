@@ -75,6 +75,10 @@ func resolveInitPath(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 
+	if searchRoot == "" {
+		return DefaultFile, nil
+	}
+
 	configDir, found, err := findAncestorContaining(ctx, workingDir, DefaultFile, searchRoot)
 	if err != nil {
 		return "", fmt.Errorf("discover config path: %w", err)
@@ -82,10 +86,6 @@ func resolveInitPath(ctx context.Context, path string) (string, error) {
 
 	if found {
 		return filepath.Join(configDir, DefaultFile), nil
-	}
-
-	if searchRoot == "" {
-		return DefaultFile, nil
 	}
 
 	return filepath.Join(searchRoot, DefaultFile), nil
