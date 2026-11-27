@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-git/go-git/v6"
 	gitconfig "github.com/go-git/go-git/v6/config"
+	"github.com/monkescience/yeet/internal/gitrepo"
 )
 
 var (
@@ -17,11 +17,9 @@ var (
 )
 
 func gitRemoteURL(_ context.Context, remote string) (string, error) {
-	repository, err := git.PlainOpenWithOptions(".", &git.PlainOpenOptions{
-		DetectDotGit: true,
-	})
+	repository, err := gitrepo.Open(".")
 	if err != nil {
-		return "", fmt.Errorf("open git repository: %w", err)
+		return "", fmt.Errorf("open remote repository: %w", err)
 	}
 
 	repositoryConfig, err := repository.Config()

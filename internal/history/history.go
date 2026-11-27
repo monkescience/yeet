@@ -12,6 +12,7 @@ import (
 	"github.com/go-git/go-git/v6/plumbing"
 	"github.com/go-git/go-git/v6/plumbing/object"
 	"github.com/monkescience/yeet/internal/forge"
+	"github.com/monkescience/yeet/internal/gitrepo"
 )
 
 var ErrCheckoutUnusable = errors.New("local checkout cannot serve release history")
@@ -293,9 +294,7 @@ func knownTagCommit(knownTags []forge.TagRef, ref string) (string, bool) {
 }
 
 func (s *Source) openEligibleLocal(ctx context.Context) (*localHistory, error) {
-	repo, err := git.PlainOpenWithOptions(s.dir, &git.PlainOpenOptions{
-		DetectDotGit: true,
-	})
+	repo, err := gitrepo.Open(s.dir)
 	if err != nil {
 		return nil, openCheckoutError(s.branch, err)
 	}

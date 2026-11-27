@@ -119,16 +119,16 @@ func findAncestorContaining(
 	targetName string,
 	stopDir string,
 ) (string, bool, error) {
-	currentDir, err := filepath.Abs(startDir)
+	currentDir, err := canonicalDir(startDir)
 	if err != nil {
-		return "", false, fmt.Errorf("resolve absolute path for %s: %w", startDir, err)
+		return "", false, err
 	}
 
 	resolvedStopDir := ""
 	if stopDir != "" {
-		resolvedStopDir, err = filepath.Abs(stopDir)
+		resolvedStopDir, err = canonicalDir(stopDir)
 		if err != nil {
-			return "", false, fmt.Errorf("resolve absolute stop path for %s: %w", stopDir, err)
+			return "", false, fmt.Errorf("resolve stop path: %w", err)
 		}
 	}
 
@@ -160,6 +160,20 @@ func findAncestorContaining(
 
 		currentDir = parentDir
 	}
+}
+
+func canonicalDir(dir string) (string, error) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve absolute path for %s: %w", dir, err)
+	}
+
+	resolvedDir, err := filepath.EvalSymlinks(absDir)
+	if err != nil {
+		return "", fmt.Errorf("resolve symlinks for %s: %w", absDir, err)
+	}
+
+	return resolvedDir, nil
 }
 
 func missingPathError(path string) error {

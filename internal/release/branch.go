@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/go-git/go-git/v6"
+	"github.com/monkescience/yeet/internal/gitrepo"
 )
 
 const githubRefNameEnv = "GITHUB_REF_NAME"
@@ -50,11 +50,9 @@ func currentGitBranch(ctx context.Context) (string, error) {
 		return azureBranch, nil
 	}
 
-	repository, err := git.PlainOpenWithOptions(".", &git.PlainOpenOptions{
-		DetectDotGit: true,
-	})
+	repository, err := gitrepo.Open(".")
 	if err != nil {
-		return "", fmt.Errorf("open git repository: %w", err)
+		return "", fmt.Errorf("read git branch: %w", err)
 	}
 
 	head, err := repository.Head()

@@ -210,9 +210,18 @@ func assertReleaseFailure(t *testing.T, err error, kind release.FailureKind, con
 	var failure *release.Failure
 	testastic.True(t, errors.As(err, &failure))
 	testastic.Equal(t, kind, failure.Kind())
-	testastic.Equal(t, configPath, failure.ConfigPath())
+	testastic.Equal(t, canonicalPath(t, configPath), failure.ConfigPath())
 
 	return failure
+}
+
+func canonicalPath(t *testing.T, path string) string {
+	t.Helper()
+
+	resolvedDir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	testastic.NoError(t, err)
+
+	return filepath.Join(resolvedDir, filepath.Base(path))
 }
 
 func TestHandleReleaseResult(t *testing.T) {

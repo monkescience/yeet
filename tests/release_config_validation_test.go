@@ -515,4 +515,54 @@ func TestReleaseExplicitConfigDiscovery(t *testing.T) {
 		// then: yeet walks up to find .yeet.yaml at the root and exits 0
 		testastic.Equal(t, 0, result.ExitCode)
 	})
+
+	t.Run("resolves config and git repository from a symlinked working directory", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a repo with config at its root and a symlinked subdirectory outside the repo
+		root, shas := fixture.WriteRepoWithHistory(t, "https://github.com/testorg/testrepo.git", "main",
+			[]fixture.RepoCommit{
+				{Message: "chore: release v1.0.0", Tag: "v1.0.0"},
+				{Message: "feat: add a thing"},
+			})
+
+		server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+			Owner:         "testorg",
+			Repo:          "testrepo",
+			LatestTag:     "v1.0.0",
+			BoundarySHA:   shas[0],
+			BranchHeadSHA: shas[1],
+		})
+
+		configBody := "branch: main\ntargets:\n  default:\n    type: path\n    path: .\n    tag_prefix: v\n"
+
+		const filePerm = 0o600
+
+		err := os.WriteFile(filepath.Join(root, ".yeet.yaml"), []byte(configBody), filePerm)
+		testastic.NoError(t, err)
+
+		nested := filepath.Join(root, "a", "b")
+		err = os.MkdirAll(nested, 0o755)
+		testastic.NoError(t, err)
+
+		linkRoot := t.TempDir()
+		symlinkDir := filepath.Join(linkRoot, "subdir-link")
+		err = os.Symlink(nested, symlinkDir)
+		testastic.NoError(t, err)
+
+		// when: invoking `yeet release --dry-run` from the symlinked directory without --config
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run"},
+			testastic.WithRunWorkDir(symlinkDir),
+			testastic.WithRunEnv(
+				"GITHUB_TOKEN=test-token",
+				"GITHUB_URL="+server.URL+"/api/v3/",
+				"PWD="+symlinkDir,
+			),
+		)
+
+		// then: yeet resolves the config and git repository and plans the release
+		testastic.Equal(t, 0, result.ExitCode)
+		testastic.Contains(t, result.Stdout, "1.1.0")
+	})
 }

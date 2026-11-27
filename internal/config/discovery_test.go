@@ -34,7 +34,7 @@ func TestResolveConfigPath(t *testing.T) {
 
 		// then: the nearest ancestor config is selected
 		testastic.NoError(t, resolveErr)
-		testastic.Equal(t, appsConfigPath, resolvedPath)
+		testastic.Equal(t, canonicalPath(t, appsConfigPath), resolvedPath)
 	})
 
 	t.Run("explicit path bypasses ancestor discovery", func(t *testing.T) {
@@ -97,6 +97,33 @@ func TestResolveConfigPath(t *testing.T) {
 		testastic.Error(t, resolveErr)
 		testastic.ErrorIs(t, resolveErr, os.ErrNotExist)
 	})
+
+	t.Run("discovers repository config from a symlinked working directory", func(t *testing.T) {
+		// given: a git repository with a root config and a symlink pointing into a subdirectory
+		repositoryPath := t.TempDir()
+		_, err := git.PlainInit(repositoryPath, false)
+		testastic.NoError(t, err)
+
+		rootConfigPath := filepath.Join(repositoryPath, DefaultFile)
+		err = os.WriteFile(rootConfigPath, []byte(SchemaDirective()+"\n"), 0o644)
+		testastic.NoError(t, err)
+
+		nestedPath := filepath.Join(repositoryPath, "services", "api")
+		err = os.MkdirAll(nestedPath, 0o755)
+		testastic.NoError(t, err)
+
+		symlinkDir := filepath.Join(t.TempDir(), "api-link")
+		err = os.Symlink(nestedPath, symlinkDir)
+		testastic.NoError(t, err)
+		t.Chdir(symlinkDir)
+
+		// when: resolving the default config path from the symlinked directory
+		resolvedPath, resolveErr := resolvePath(t.Context(), "")
+
+		// then: the repository root config is discovered
+		testastic.NoError(t, resolveErr)
+		testastic.Equal(t, canonicalPath(t, rootConfigPath), resolvedPath)
+	})
 }
 
 func TestResolveInitConfigPath(t *testing.T) {
@@ -116,7 +143,7 @@ func TestResolveInitConfigPath(t *testing.T) {
 
 		// then: init targets the repository root config path
 		testastic.NoError(t, resolveErr)
-		testastic.Equal(t, filepath.Join(repositoryPath, DefaultFile), resolvedPath)
+		testastic.Equal(t, canonicalPath(t, filepath.Join(repositoryPath, DefaultFile)), resolvedPath)
 	})
 
 	t.Run("reuses existing ancestor config path", func(t *testing.T) {
@@ -139,7 +166,7 @@ func TestResolveInitConfigPath(t *testing.T) {
 
 		// then: init points at the existing ancestor config file
 		testastic.NoError(t, resolveErr)
-		testastic.Equal(t, configPath, resolvedPath)
+		testastic.Equal(t, canonicalPath(t, configPath), resolvedPath)
 	})
 
 	t.Run("falls back to current directory outside git repositories", func(t *testing.T) {
@@ -177,6 +204,29 @@ func TestResolveInitConfigPath(t *testing.T) {
 		testastic.Equal(t, DefaultFile, resolvedPath)
 	})
 
+	t.Run("targets repository root from a symlinked working directory", func(t *testing.T) {
+		// given: a git repository without config and a symlink pointing into a subdirectory
+		repositoryPath := t.TempDir()
+		_, err := git.PlainInit(repositoryPath, false)
+		testastic.NoError(t, err)
+
+		nestedPath := filepath.Join(repositoryPath, "cmd", "yeet")
+		err = os.MkdirAll(nestedPath, 0o755)
+		testastic.NoError(t, err)
+
+		symlinkDir := filepath.Join(t.TempDir(), "yeet-link")
+		err = os.Symlink(nestedPath, symlinkDir)
+		testastic.NoError(t, err)
+		t.Chdir(symlinkDir)
+
+		// when: resolving the default init destination from the symlinked directory
+		resolvedPath, resolveErr := resolveInitPath(t.Context(), "")
+
+		// then: init targets the canonical repository root config path
+		testastic.NoError(t, resolveErr)
+		testastic.Equal(t, canonicalPath(t, filepath.Join(repositoryPath, DefaultFile)), resolvedPath)
+	})
+
 	t.Run("does not reuse config outside the repository root", func(t *testing.T) {
 		// given: a git repository nested under a parent directory with an unrelated config file
 		workspacePath := t.TempDir()
@@ -197,6 +247,15 @@ func TestResolveInitConfigPath(t *testing.T) {
 
 		// then: init still targets the repo root config path
 		testastic.NoError(t, resolveErr)
-		testastic.Equal(t, filepath.Join(repositoryPath, DefaultFile), resolvedPath)
+		testastic.Equal(t, canonicalPath(t, filepath.Join(repositoryPath, DefaultFile)), resolvedPath)
 	})
+}
+
+func canonicalPath(t *testing.T, path string) string {
+	t.Helper()
+
+	resolvedDir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	testastic.NoError(t, err)
+
+	return filepath.Join(resolvedDir, filepath.Base(path))
 }

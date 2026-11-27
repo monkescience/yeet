@@ -224,6 +224,42 @@ func TestInit(t *testing.T) {
 		testastic.AssertFile(t, "testdata/init/verbose/stderr.expected.txt", result.Stderr)
 	})
 
+	t.Run("writes the default config at the repository root from a symlinked working directory", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a nested directory inside a git repository reached via a symlink
+		repositoryPath := fixture.WriteRepo(t, "https://github.com/testorg/testrepo.git")
+		nestedPath := filepath.Join(repositoryPath, "cmd", "yeet")
+		err := os.MkdirAll(nestedPath, 0o750)
+		testastic.NoError(t, err)
+
+		linkRoot := t.TempDir()
+		symlinkDir := filepath.Join(linkRoot, "yeet-link")
+		err = os.Symlink(nestedPath, symlinkDir)
+		testastic.NoError(t, err)
+
+		// when: invoking `yeet init` from the symlinked working directory
+		result := binary.RunWithOptions(
+			t,
+			[]string{"init"},
+			testastic.WithRunWorkDir(symlinkDir),
+			testastic.WithRunEnv("PWD="+symlinkDir),
+		)
+
+		// then: the command succeeds and writes only at the repository root
+		testastic.Equal(t, 0, result.ExitCode)
+		testastic.AssertFile(t, "testdata/init/repository_root/stdout.expected.txt", result.Stdout)
+
+		_, rootErr := os.Stat(filepath.Join(repositoryPath, ".yeet.yaml"))
+		testastic.NoError(t, rootErr)
+
+		_, nestedErr := os.Stat(filepath.Join(nestedPath, ".yeet.yaml"))
+		testastic.ErrorIs(t, nestedErr, os.ErrNotExist)
+
+		_, linkErr := os.Stat(filepath.Join(linkRoot, ".yeet.yaml"))
+		testastic.ErrorIs(t, linkErr, os.ErrNotExist)
+	})
+
 	t.Run("writes config in current directory outside git even when parent has config", func(t *testing.T) {
 		t.Parallel()
 
