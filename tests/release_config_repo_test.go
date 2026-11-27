@@ -442,4 +442,55 @@ func TestReleaseRepositoryValidation(t *testing.T) {
 			result.Stderr,
 		)
 	})
+
+	t.Run("rejects derived target with duplicate includes", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a derived target listing the same path target twice in includes
+		configPath := absoluteTestFile(
+			t,
+			"testdata/release/rejects_derived_target_with_duplicate_includes/input.yaml",
+		)
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunEnv("GITHUB_REF_NAME=main"),
+		)
+
+		// then: yeet exits 1 and reports the duplicate include
+		testastic.Equal(t, 1, result.ExitCode)
+		testastic.AssertFile(
+			t,
+			"testdata/release/rejects_derived_target_with_duplicate_includes/"+
+				"stderr.expected.txt",
+			result.Stderr,
+		)
+	})
+
+	t.Run("rejects derived target with duplicate trimmed includes", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a derived target listing the same target twice with whitespace
+		configPath := absoluteTestFile(
+			t,
+			"testdata/release/rejects_derived_target_with_duplicate_trimmed_includes/"+
+				"input.yaml",
+		)
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunEnv("GITHUB_REF_NAME=main"),
+		)
+
+		// then: yeet exits 1 and reports the normalized duplicate include
+		testastic.Equal(t, 1, result.ExitCode)
+		testastic.AssertFile(
+			t,
+			"testdata/release/rejects_derived_target_with_duplicate_trimmed_includes/"+
+				"stderr.expected.txt",
+			result.Stderr,
+		)
+	})
 }

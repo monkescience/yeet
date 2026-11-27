@@ -2210,6 +2210,53 @@ func TestValidate(t *testing.T) {
 		testastic.ErrorIs(t, err, config.ErrInvalidConfig)
 		testastic.Equal(t, "invalid config: targets.app.exclude_paths contains must not be empty", err.Error())
 	})
+
+	t.Run("derived target with duplicate includes fails", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name     string
+			includes []string
+		}{
+			{
+				name:     "exact duplicate",
+				includes: []string{"api", "api"},
+			},
+			{
+				name:     "trimmed duplicate",
+				includes: []string{"api", " api "},
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a derived target listing the same path target more than once
+				cfg := config.Default()
+				cfg.Targets = map[string]config.Target{
+					"api": {
+						Type:      config.TargetTypePath,
+						Path:      "services/api",
+						TagPrefix: "api-v",
+					},
+					"all": {
+						Type:      config.TargetTypeDerived,
+						TagPrefix: "v",
+						Includes:  tc.includes,
+					},
+				}
+
+				// when: validating
+				err := cfg.Validate()
+
+				// then: duplicate include is rejected
+				testastic.Error(t, err)
+				testastic.ErrorIs(t, err, config.ErrInvalidConfig)
+				testastic.Equal(t, "invalid config: targets.all.includes contains duplicate \"api\"", err.Error())
+			})
+		}
+	})
 }
 
 func TestBumpTypesConfig_ToBumpMapping(t *testing.T) {

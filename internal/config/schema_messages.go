@@ -68,13 +68,7 @@ func changelogRules(prefix []string) []schemaRule {
 		emptyRule(append(slices.Clone(changelog), "file"), keywordMinLength),
 		emptyRule(include, keywordMinItems),
 		containerRule(append(slices.Clone(include), anySegment), keywordMinLength, "must not contain empty strings"),
-		{
-			path:    slices.Clone(include),
-			keyword: keywordUniqueItems,
-			message: func(found violation) string {
-				return fmt.Sprintf("%s contains duplicate %q", dotted(found.location), duplicateValue(found))
-			},
-		},
+		duplicateFieldRule(include),
 		containerRule(
 			append(slices.Clone(include), anySegment),
 			keywordNot,
@@ -169,7 +163,16 @@ func releaseRules() []schemaRule {
 		labelRules(append(slices.Clone(labels), "tagged")),
 		entryRules(extra, "must not contain blank labels", "release.labels.extra entry"),
 		[]schemaRule{
-			duplicateRule(extra, "release.labels.extra entry %q duplicates release.labels.extra"),
+			{
+				path:    slices.Clone(extra),
+				keyword: keywordUniqueItems,
+				message: func(found violation) string {
+					return fmt.Sprintf(
+						"release.labels.extra entry %q duplicates release.labels.extra",
+						duplicateValue(found),
+					)
+				},
+			},
 			enumRule([]string{releaseNode, "auto_merge_mode"}),
 			enumRule([]string{releaseNode, "auto_merge_method"}),
 			{
@@ -181,7 +184,7 @@ func releaseRules() []schemaRule {
 			},
 		},
 		entryRules(reviewers, "must not contain empty strings", "release.reviewers entry"),
-		[]schemaRule{duplicateRule(reviewers, "release.reviewers contains duplicate %q")},
+		[]schemaRule{duplicateFieldRule(reviewers)},
 		releaseChannelRules(),
 	)
 }
@@ -244,6 +247,7 @@ func targetRules() []schemaRule {
 					)
 				},
 			},
+			duplicateFieldRule(includes),
 		},
 	)
 }
@@ -292,12 +296,12 @@ func entryRules(path []string, blankSuffix, entryPrefix string) []schemaRule {
 	}
 }
 
-func duplicateRule(path []string, format string) schemaRule {
+func duplicateFieldRule(path []string) schemaRule {
 	return schemaRule{
 		path:    slices.Clone(path),
 		keyword: keywordUniqueItems,
 		message: func(found violation) string {
-			return fmt.Sprintf(format, duplicateValue(found))
+			return fmt.Sprintf("%s contains duplicate %q", dotted(found.location), duplicateValue(found))
 		},
 	}
 }

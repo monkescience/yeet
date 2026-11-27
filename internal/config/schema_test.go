@@ -169,6 +169,42 @@ func TestSchemaRejectsDuplicateChangelogIncludes(t *testing.T) {
 	testastic.Equal(t, "invalid config: changelog.include contains duplicate \"fix\"", err.Error())
 }
 
+func TestSchemaRejectsDuplicateDerivedIncludes(t *testing.T) {
+	t.Parallel()
+
+	// given: a YAML config with a derived target listing the same target twice
+	input := "targets:\n  api:\n    type: path\n    path: services/api\n    tag_prefix: api-v\n" +
+		"  all:\n    type: derived\n    tag_prefix: v\n    includes:\n      - api\n      - api\n"
+
+	// when: parsing the config
+	_, err := parse([]byte(input))
+
+	// then: schema validation rejects the duplicate by target ID
+	testastic.Error(t, err)
+	testastic.ErrorIs(t, err, ErrInvalidConfig)
+	testastic.Equal(t, "invalid config: targets.all.includes contains duplicate \"api\"", err.Error())
+}
+
+func TestSchemaReportsEmptyDerivedIncludeBeforeDuplicate(t *testing.T) {
+	t.Parallel()
+
+	// given: a YAML config with a derived target listing empty includes twice
+	input := "targets:\n  api:\n    type: path\n    path: services/api\n    tag_prefix: api-v\n" +
+		"  all:\n    type: derived\n    tag_prefix: v\n    includes:\n      - \"\"\n      - \"\"\n"
+
+	// when: parsing the config
+	_, err := parse([]byte(input))
+
+	// then: schema validation reports the empty include entry before duplicate detection
+	testastic.Error(t, err)
+	testastic.ErrorIs(t, err, ErrInvalidConfig)
+	testastic.Equal(
+		t,
+		"invalid config: targets.all.includes entry \"\" does not refer to a defined target",
+		err.Error(),
+	)
+}
+
 func TestSchemaKeepsGoOwnedRules(t *testing.T) {
 	t.Parallel()
 

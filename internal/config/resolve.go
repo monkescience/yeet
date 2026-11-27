@@ -527,6 +527,8 @@ func validateDerivedIncludes(targets map[string]ResolvedTarget) error {
 			continue
 		}
 
+		seen := make(map[string]struct{}, len(target.Includes))
+
 		for _, includeID := range target.Includes {
 			normalizedIncludeID := strings.TrimSpace(includeID)
 
@@ -542,6 +544,12 @@ func validateDerivedIncludes(targets map[string]ResolvedTarget) error {
 					normalizedIncludeID,
 				)
 			}
+
+			if _, duplicate := seen[normalizedIncludeID]; duplicate {
+				return Invalidf("targets.%s.includes contains duplicate %q", id, normalizedIncludeID)
+			}
+
+			seen[normalizedIncludeID] = struct{}{}
 		}
 	}
 

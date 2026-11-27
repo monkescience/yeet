@@ -861,6 +861,7 @@
           "type": "array",
           "description": "Path target IDs included in this derived release.",
           "minItems": 1,
+          "uniqueItems": true,
           "items": {
             "type": "string",
             "minLength": 1
