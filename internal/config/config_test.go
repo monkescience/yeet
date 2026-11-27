@@ -2257,6 +2257,34 @@ func TestValidate(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("exclude_paths on derived target without path fails", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a derived target without path that defines exclude_paths
+		cfg := config.Default()
+		cfg.Targets = map[string]config.Target{
+			"api": {
+				Type:      config.TargetTypePath,
+				Path:      "services/api",
+				TagPrefix: "api-v",
+			},
+			"all": {
+				Type:         config.TargetTypeDerived,
+				TagPrefix:    "v",
+				Includes:     []string{"api"},
+				ExcludePaths: []string{"services/api/testdata"},
+			},
+		}
+
+		// when: validating
+		err := cfg.Validate()
+
+		// then: missing path for exclude_paths is rejected clearly
+		testastic.Error(t, err)
+		testastic.ErrorIs(t, err, config.ErrInvalidConfig)
+		testastic.Equal(t, "invalid config: targets.all.exclude_paths requires targets.all.path", err.Error())
+	})
 }
 
 func TestBumpTypesConfig_ToBumpMapping(t *testing.T) {

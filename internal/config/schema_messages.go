@@ -26,6 +26,7 @@ const (
 	keywordMinLength            = "minLength"
 	keywordPattern              = "pattern"
 	keywordMinItems             = "minItems"
+	keywordMaxItems             = "maxItems"
 	keywordMinProperties        = "minProperties"
 	keywordMinimum              = "minimum"
 	keywordPropertyNames        = "propertyNames"
@@ -229,6 +230,13 @@ func targetRules() []schemaRule {
 		[]schemaRule{
 			emptyRule(append(slices.Clone(target), "path"), keywordMinLength),
 			emptyRule(append(slices.Clone(target), "path"), keywordRequired),
+			{
+				path:    append(slices.Clone(target), "exclude_paths"),
+				keyword: keywordMaxItems,
+				message: func(found violation) string {
+					return fmt.Sprintf("%s requires %s.path", dotted(found.location), container(found.location, 1))
+				},
+			},
 			containerRule(
 				append(slices.Clone(target), "exclude_paths", anySegment),
 				keywordMinLength,

@@ -851,7 +851,7 @@
         },
         "exclude_paths": {
           "type": "array",
-          "description": "Repo-relative paths excluded from this target's commit filtering. Must be inside the target's path.",
+          "description": "Repo-relative paths excluded from this target's commit filtering. Requires path to be set and must be inside the target's path.",
           "items": {
             "type": "string",
             "minLength": 1
@@ -872,7 +872,21 @@
         "type",
         "includes",
         "tag_prefix"
-      ]
+      ],
+      "if": {
+        "not": {
+          "required": [
+            "path"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "exclude_paths": {
+            "maxItems": 0
+          }
+        }
+      }
     }
   }
 }

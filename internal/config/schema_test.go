@@ -205,6 +205,57 @@ func TestSchemaReportsEmptyDerivedIncludeBeforeDuplicate(t *testing.T) {
 	)
 }
 
+func TestSchemaDerivedExcludePathsWithoutPath(t *testing.T) {
+	t.Parallel()
+
+	const baseTargets = "targets:\n  api:\n    type: path\n    path: services/api\n    tag_prefix: api-v\n" +
+		"  all:\n    type: derived\n    tag_prefix: v\n    includes:\n      - api\n"
+
+	tests := []struct {
+		name        string
+		excludeYAML string
+	}{
+		{
+			name:        "rejects non-empty exclude_paths without path",
+			excludeYAML: "      - services/api/testdata\n",
+		},
+		{
+			name:        "rejects empty exclude_paths entry before item validation",
+			excludeYAML: "      - \"\"\n",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a YAML config with non-empty exclude_paths on a derived target without path
+			input := baseTargets + "    exclude_paths:\n" + tc.excludeYAML
+
+			// when: parsing the config
+			_, err := parse([]byte(input))
+
+			// then: schema validation reports that exclude_paths requires path
+			testastic.Error(t, err)
+			testastic.ErrorIs(t, err, ErrInvalidConfig)
+			testastic.Equal(t, "invalid config: targets.all.exclude_paths requires targets.all.path", err.Error())
+		})
+	}
+
+	t.Run("allows empty exclude_paths without path", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a YAML config with an empty exclude_paths slice on a derived target without path
+		input := baseTargets + "    exclude_paths: []\n"
+
+		// when: parsing the config
+		_, err := parse([]byte(input))
+
+		// then: schema validation accepts the empty slice
+		testastic.NoError(t, err)
+	})
+}
+
 func TestSchemaKeepsGoOwnedRules(t *testing.T) {
 	t.Parallel()
 

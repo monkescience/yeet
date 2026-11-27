@@ -358,6 +358,10 @@ func resolveTargetPaths(targetID string, targetType TargetType, target Target) (
 		targetPath = normalizedPath
 	}
 
+	if targetPath == "" && len(target.ExcludePaths) > 0 {
+		return "", nil, Invalidf("targets.%s.exclude_paths requires targets.%s.path", targetID, targetID)
+	}
+
 	excludePaths := make([]string, 0, len(target.ExcludePaths))
 	for _, excludePath := range target.ExcludePaths {
 		normalizedExcludePath, err := normalizeRepoPath(excludePath)

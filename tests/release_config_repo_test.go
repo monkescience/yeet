@@ -493,4 +493,30 @@ func TestReleaseRepositoryValidation(t *testing.T) {
 			result.Stderr,
 		)
 	})
+
+	t.Run("rejects exclude_paths on derived target without path", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a derived target setting exclude_paths without path
+		configPath := absoluteTestFile(
+			t,
+			"testdata/release/rejects_exclude_paths_on_derived_target_without_path/"+
+				"input.yaml",
+		)
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunEnv("GITHUB_REF_NAME=main"),
+		)
+
+		// then: yeet exits 1 and explains that exclude_paths requires path
+		testastic.Equal(t, 1, result.ExitCode)
+		testastic.AssertFile(
+			t,
+			"testdata/release/rejects_exclude_paths_on_derived_target_without_path/"+
+				"stderr.expected.txt",
+			result.Stderr,
+		)
+	})
 }
