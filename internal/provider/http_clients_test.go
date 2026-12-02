@@ -19,6 +19,7 @@ import (
 	"github.com/monkescience/testastic"
 	"github.com/monkescience/yeet/internal/config"
 	"github.com/monkescience/yeet/internal/forge"
+	"github.com/monkescience/yeet/internal/httptrace"
 )
 
 func assertProviderTraceEvent(
@@ -80,7 +81,7 @@ func fastRetryClient(t *testing.T) *http.Client {
 	client.RetryWaitMin = time.Millisecond
 	client.RetryWaitMax = 5 * time.Millisecond
 
-	return client.StandardClient()
+	return httptrace.StandardClient(client)
 }
 
 func countingServer(t *testing.T, status func(attempt int32) int) (*httptest.Server, *atomic.Int32) {
@@ -246,6 +247,16 @@ func TestAzureDevOpsSDKUsesSharedHTTPClient(t *testing.T) {
 	// then: the shared retry policy and sanitized tracing cover the SDK requests
 	testastic.NoError(t, err)
 	testastic.Equal(t, int32(2), attempts.Load())
+	assertProviderTraceEvent(t, &logOutput, map[string]any{
+		"level":      "DEBUG",
+		"msg":        "http request completed",
+		"provider":   providerNameAzureDevOps,
+		"method":     http.MethodOptions,
+		"path":       "/platform/_apis",
+		"status":     float64(http.StatusOK),
+		"attempt":    float64(2),
+		"request_id": "azure-request-123",
+	})
 	assertProviderTraceEvent(t, &logOutput, map[string]any{
 		"level":      "DEBUG",
 		"msg":        "http request completed",
@@ -450,7 +461,7 @@ func TestTracedRetryableClientDoesNotRetryTimedOutMutations(t *testing.T) {
 	testastic.NoError(t, err)
 
 	// when: issuing the mutation through the shared client
-	response, err := client.StandardClient().Do(request)
+	response, err := httptrace.StandardClient(client).Do(request)
 	if response != nil {
 		testastic.NoError(t, response.Body.Close())
 	}

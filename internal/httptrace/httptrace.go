@@ -6,16 +6,16 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/monkescience/yeet/internal/logattr"
 )
 
+type attemptContextKey struct{}
+
 type Tracer struct {
 	provider string
-	attempts sync.Map
 }
 
 func New(provider string) *Tracer {
@@ -23,7 +23,8 @@ func New(provider string) *Tracer {
 }
 
 func (t *Tracer) RequestHook(_ retryablehttp.Logger, request *http.Request, retry int) {
-	t.attempts.Store(request, retry+1)
+	ctx := context.WithValue(request.Context(), attemptContextKey{}, retry+1)
+	*request = *request.WithContext(ctx)
 }
 
 func (t *Tracer) Interceptor(next http.RoundTripper) http.RoundTripper {
@@ -34,9 +35,9 @@ func (t *Tracer) Interceptor(next http.RoundTripper) http.RoundTripper {
 	return roundTripperFunc(func(request *http.Request) (*http.Response, error) {
 		started := time.Now()
 		response, err := next.RoundTrip(request)
-		attempt := t.requestAttempt(request)
 
 		if slog.Default().Enabled(request.Context(), slog.LevelDebug) {
+			attempt := requestAttempt(request)
 			status := 0
 
 			var responseHeaders http.Header
@@ -73,6 +74,20 @@ func (t *Tracer) Interceptor(next http.RoundTripper) http.RoundTripper {
 	})
 }
 
+func StandardClient(client *retryablehttp.Client) *http.Client {
+	standard := client.StandardClient()
+	next := standard.Transport
+
+	standard.Transport = roundTripperFunc(func(request *http.Request) (*http.Response, error) {
+		cloned := *request
+		response, err := next.RoundTrip(&cloned)
+
+		return response, err //nolint:wrapcheck // preserve concrete transport error types for callers
+	})
+
+	return standard
+}
+
 func appendPresent(attrs []slog.Attr, values ...slog.Attr) []slog.Attr {
 	for _, attr := range values {
 		if attr.Value.String() != "" {
@@ -83,20 +98,13 @@ func appendPresent(attrs []slog.Attr, values ...slog.Attr) []slog.Attr {
 	return attrs
 }
 
-func (t *Tracer) requestAttempt(request *http.Request) int {
-	attempt := 1
-
-	value, ok := t.attempts.LoadAndDelete(request)
-	if !ok {
+func requestAttempt(request *http.Request) int {
+	attempt, ok := request.Context().Value(attemptContextKey{}).(int)
+	if ok && attempt > 0 {
 		return attempt
 	}
 
-	storedAttempt, ok := value.(int)
-	if ok && storedAttempt > 0 {
-		attempt = storedAttempt
-	}
-
-	return attempt
+	return 1
 }
 
 func sanitizedPath(request *http.Request) string {

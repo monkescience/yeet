@@ -8,10 +8,13 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/hashicorp/go-retryablehttp"
 	"github.com/monkescience/testastic"
 	"github.com/monkescience/yeet/internal/httptrace"
 )
@@ -158,6 +161,81 @@ func TestTracer(t *testing.T) {
 
 		// then: no HTTP summary is emitted
 		testastic.Equal(t, "", logOutput.String())
+	})
+
+	t.Run("tracks incrementing attempts across retries with a client timeout", func(t *testing.T) {
+		// given: debug logging, a retryable client with a timeout, and a server returning 502 twice before 200
+		var logOutput bytes.Buffer
+
+		previousLogger := slog.Default()
+
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logOutput, &slog.HandlerOptions{Level: slog.LevelDebug})))
+		t.Cleanup(func() {
+			slog.SetDefault(previousLogger)
+		})
+
+		var serverAttempts atomic.Int32
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if serverAttempts.Add(1) <= 2 {
+				w.WriteHeader(http.StatusBadGateway)
+
+				return
+			}
+
+			w.WriteHeader(http.StatusOK)
+		}))
+		t.Cleanup(server.Close)
+
+		trace := httptrace.New("github")
+		client := retryablehttp.NewClient()
+		client.RetryMax = 3
+		client.RetryWaitMin = time.Millisecond
+		client.RetryWaitMax = 5 * time.Millisecond
+		client.Logger = nil
+		client.HTTPClient.Timeout = 5 * time.Second
+		client.RequestLogHook = trace.RequestHook
+		client.HTTPClient.Transport = trace.Interceptor(client.HTTPClient.Transport)
+
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/repos/acme/app", nil)
+		testastic.NoError(t, err)
+
+		originalContext := request.Context()
+
+		// when: the request is retried until it succeeds
+		response, err := httptrace.StandardClient(client).Do(request)
+		testastic.NoError(t, err)
+
+		if response != nil && response.Body != nil {
+			_ = response.Body.Close()
+		}
+
+		if err != nil {
+			return
+		}
+
+		// then: each logged HTTP attempt reports its sequential attempt number without mutating caller state
+		testastic.Equal(t, originalContext, request.Context())
+
+		expectedStatuses := []int{http.StatusBadGateway, http.StatusBadGateway, http.StatusOK}
+		lines := bytes.Split(bytes.TrimSpace(logOutput.Bytes()), []byte{'\n'})
+		testastic.Len(t, lines, len(expectedStatuses))
+
+		if len(lines) != len(expectedStatuses) {
+			return
+		}
+
+		for i, line := range lines {
+			assertTraceEvent(t, line, map[string]any{
+				"level":    "DEBUG",
+				"msg":      "http request completed",
+				"provider": "github",
+				"method":   http.MethodGet,
+				"path":     "/repos/acme/app",
+				"status":   float64(expectedStatuses[i]),
+				"attempt":  float64(i + 1),
+			})
+		}
 	})
 }
 

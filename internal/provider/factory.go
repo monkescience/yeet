@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/monkescience/yeet/internal/config"
 	"github.com/monkescience/yeet/internal/forge"
+	"github.com/monkescience/yeet/internal/httptrace"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
@@ -223,7 +224,7 @@ func newGitHubProvider(
 	settings providerSettings,
 ) (forge.Provider, error) {
 	opts := []github.ClientOptionsFunc{
-		github.WithHTTPClient(httpClient.StandardClient()),
+		github.WithHTTPClient(httptrace.StandardClient(httpClient)),
 		github.WithAuthToken(token.value),
 	}
 
@@ -307,7 +308,7 @@ func newAzureDevOpsProvider(
 	}
 
 	provider := newProvider(slog.Default(),
-		httpClient.StandardClient(),
+		httptrace.StandardClient(httpClient),
 		baseURL,
 		token.value,
 		organization,
