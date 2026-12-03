@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.18.5](https://github.com/monkescience/yeet/compare/v0.18.4...v0.18.5) (2026-12-03)
+
+### Bug Fixes
+
+- **diagnostics:** track retry attempt numbers in verbose HTTP traces ([ec2b44f](https://github.com/monkescience/yeet/commit/ec2b44f8ae2f121cb4d76e4aa294964c428afe4a))
+- **config:** resolve symlinked working directories during discovery ([10e347e](https://github.com/monkescience/yeet/commit/10e347e3799dbd850cdf2c38e500e422550a62ac))
+- **config:** stop yeet init from searching parent dirs outside git ([1eb43c1](https://github.com/monkescience/yeet/commit/1eb43c1bda3349fc7d0533a400b06b5eb3357b8f))
+- **config:** require path when derived targets set exclude_paths ([7ff6f1d](https://github.com/monkescience/yeet/commit/7ff6f1d810386b7275f2c832f325edff76cff8b2))
+- **config:** reject duplicate derived target includes ([6fddc3b](https://github.com/monkescience/yeet/commit/6fddc3b76a9504e9a40584b45cbfb5665596369d))
+- **deps:** update module github.com/charmbracelet/x/ansi to v0.11.10 (#386) ([d0e74b2](https://github.com/monkescience/yeet/commit/d0e74b2332b7c3e5f4d64b9023db95bd56f8e52a))
+- **deps:** update module charm.land/lipgloss/v2 to v2.1.1 (#385) ([e24f780](https://github.com/monkescience/yeet/commit/e24f78058d18a4987e430ac4b3505b4e6480a4fb))
+- **changelog:** avoid nesting links for overlapping reference patterns ([d13caea](https://github.com/monkescience/yeet/commit/d13caeaf2ace959e12c5712f0dc0966de1f445a5))
+- **changelog:** split footer references and encode links ([f247cd9](https://github.com/monkescience/yeet/commit/f247cd956773fd84cf4b6973bcc3ac3c221270a6))
+- **changelog:** preserve CRLF line endings when prepending entries ([899df6b](https://github.com/monkescience/yeet/commit/899df6b31f2c8f970993fe07ccbf68ed650841cb))
+
 ## [v0.18.4](https://github.com/monkescience/yeet/compare/v0.18.3...v0.18.4) (2026-11-20)
 
 ### Bug Fixes
