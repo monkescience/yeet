@@ -21,7 +21,7 @@ env:
   # renovate: datasource=github-releases depName=ko-build/ko
   KO_VERSION: v0.19.1
   # renovate: datasource=github-releases depName=sigstore/cosign
-  COSIGN_VERSION: v3.1.4
+  COSIGN_VERSION: v3.1.6
 
 jobs:
   publish:
