@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.18.6](https://github.com/monkescience/yeet/compare/v0.18.5...v0.18.6) (2026-12-04)
+
+### Bug Fixes
+
+- **deps:** update module github.com/charmbracelet/x/ansi to v0.12.0 (#395) ([4b9d161](https://github.com/monkescience/yeet/commit/4b9d161d49c336dc49cdb0662dcbca5aba021745))
+- **deps:** update module gitlab.com/gitlab-org/api/client-go/v3 to v3.57.0 (#396) ([7de404d](https://github.com/monkescience/yeet/commit/7de404dd609ac6ae5a5357bce5314bc362ab2297))
+
 ## [v0.18.5](https://github.com/monkescience/yeet/compare/v0.18.4...v0.18.5) (2026-12-03)
 
 ### Bug Fixes
