@@ -79,7 +79,7 @@ func (g *GitHub) UpdateFiles(
 	branch, base string,
 	files map[string]forge.FileUpdate,
 	message string,
-) error {
+) (string, error) {
 	g.logger.DebugContext(ctx, "updating files",
 		slog.String("branch", branch),
 		slog.String("base", base),
@@ -89,22 +89,22 @@ func (g *GitHub) UpdateFiles(
 
 	baseCommit, err := g.baseBranchCommit(ctx, base)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	tree, err := g.createTreeForFiles(ctx, baseCommit.GetTree().GetSHA(), files)
 	if err != nil {
-		return fmt.Errorf("create tree for branch %s: %w", branch, err)
+		return "", fmt.Errorf("create tree for branch %s: %w", branch, err)
 	}
 
 	newCommit, err := g.createCommitFromBase(ctx, baseCommit, tree, message)
 	if err != nil {
-		return fmt.Errorf("create commit for branch %s: %w", branch, err)
+		return "", fmt.Errorf("create commit for branch %s: %w", branch, err)
 	}
 
 	err = g.upsertBranchRef(ctx, branch, newCommit.GetSHA())
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	g.logger.DebugContext(ctx, "updated files",
@@ -112,7 +112,7 @@ func (g *GitHub) UpdateFiles(
 		slog.String("commit_sha", newCommit.GetSHA()),
 	)
 
-	return nil
+	return newCommit.GetSHA(), nil
 }
 
 func (g *GitHub) baseBranchCommit(ctx context.Context, base string) (*github.Commit, error) {

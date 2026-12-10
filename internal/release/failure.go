@@ -204,7 +204,8 @@ func classifyFailureKind(err error) FailureKind {
 		errors.Is(err, errUnknownReleaseChannel),
 		errors.Is(err, errCINonBranchRef):
 		return FailureReleaseBranch
-	case errors.Is(err, ErrMultiplePendingReleasePRs):
+	case errors.Is(err, ErrMultiplePendingReleasePRs),
+		errors.Is(err, forge.ErrReleasePRNotOpen):
 		return FailureReleaseState
 	case errors.Is(err, errConflictingFileUpdate):
 		return FailureFileConflict

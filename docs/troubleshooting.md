@@ -24,6 +24,12 @@ yeet finds releases by their labels and does not remember old label names.
 | An extra label is missing | Create it in GitHub or GitLab. GitLab label names are case-sensitive |
 | The tagged label is missing | Recreate it in GitHub or GitLab, then rerun |
 
+## Release pull requests
+
+| Problem | Fix |
+|---|---|
+| Release pull request is no longer open | Rerun yeet to finalize a merged release PR/MR or replace a closed one |
+
 ## Related documentation
 
 - [Authentication](authentication.md)

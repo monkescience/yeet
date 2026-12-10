@@ -35,11 +35,149 @@ func TestReleaseRefreshWritesBranchFilesBeforeTheManifest(t *testing.T) {
 	// when: the run refreshes that pull request
 	_, err := r.Release(context.Background(), false)
 
-	// then: the branch carries the new tags and changelog before the body
-	// advertises them, so a merge inside the window publishes the older tag the
-	// next run re-plans from instead of one whose commits were never written
+	// then: the open state is verified before files are pushed, and the branch carries
+	// the new tags and changelog before the body advertises them, so a merge inside
+	// the window publishes the older tag the next run re-plans from instead of one
+	// whose commits were never written
 	testastic.NoError(t, err)
-	testastic.SliceEqual(t, []string{"UpdateFiles", "UpdateReleasePR"}, stub.sequence.calls)
+	testastic.SliceEqual(t, []string{"EnsureReleasePROpen", "UpdateFiles", "UpdateReleasePR"}, stub.sequence.calls)
+}
+
+func TestReleaseRefreshPassesThePushedHeadToTheManifestUpdate(t *testing.T) {
+	t.Parallel()
+
+	// given: an open pending release PR and a provider that reports the commit it pushed
+	cfg := config.Default()
+
+	stub := newProviderStub()
+	stub.openPending = []*forge.PullRequest{{
+		Number: 7,
+		URL:    "https://example.com/pr/7",
+		Branch: "yeet/release-main",
+	}}
+	stub.commits = []history.CommitEntry{{
+		Hash:    "abcdef1234567890",
+		Message: "feat: add a thing",
+	}}
+	stub.updateFilesSHA = "70757368656400000000000000000000000000ff"
+
+	r := newTestReleaser(t, cfg, stub)
+
+	// when: the run refreshes that pull request
+	_, err := r.Release(t.Context(), false)
+
+	// then: the manifest update receives the pushed head so a merge at that head still gets the new body
+	testastic.NoError(t, err)
+	testastic.SliceEqual(t, []string{"70757368656400000000000000000000000000ff"}, stub.updatePRPushedSHAs)
+}
+
+func TestReleaseRefreshAbortsWhenPRClosedBeforePush(t *testing.T) {
+	t.Parallel()
+
+	// given: an open pending release PR that merges or closes before branch files are pushed
+	cfg := config.Default()
+	cfg.Release.AutoMerge = true
+	cfg.Release.AutoMergeMode = config.AutoMergeModeDirect
+
+	stub := newProviderStub()
+	stub.openPending = []*forge.PullRequest{{
+		Number: 7,
+		URL:    "https://example.com/pr/7",
+		Branch: "yeet/release-main",
+	}}
+	stub.commits = []history.CommitEntry{{
+		Hash:    "abcdef1234567890",
+		Message: "feat: add a thing",
+	}}
+	stub.ensurePROpenErr = forge.ErrReleasePRNotOpen
+
+	r := newTestReleaser(t, cfg, stub)
+
+	// when: the run attempts to refresh the pull request
+	_, err := r.Release(t.Context(), false)
+
+	// then: the refresh aborts with ErrReleasePRNotOpen without pushing commits or updating the PR
+	testastic.ErrorIs(t, err, forge.ErrReleasePRNotOpen)
+	testastic.Equal(t, 1, stub.ensurePROpenCalls)
+	testastic.Equal(t, 0, stub.updateFilesCalls)
+	testastic.Equal(t, 0, stub.updatePRCalls)
+	testastic.Equal(t, 0, stub.mergePRCalls)
+	testastic.Equal(t, 0, len(stub.autoMergeNumbers))
+}
+
+func TestReleaseAdoptionAbortsWhenUnlabeledPRClosedBeforeMutating(t *testing.T) {
+	t.Parallel()
+
+	// given: an unlabeled release PR that closes or merges before adoption mutates reviewers or labels
+	cfg := config.Default()
+	cfg.Release.Reviewers = []string{"alice"}
+
+	stub := newProviderStub()
+	stub.openPending = []*forge.PullRequest{{
+		Number:            7,
+		URL:               "https://example.com/pr/7",
+		Branch:            "yeet/release-main",
+		NeedsPendingLabel: true,
+	}}
+	stub.commits = []history.CommitEntry{{
+		Hash:    "abcdef1234567890",
+		Message: "feat: add a thing",
+	}}
+	stub.ensurePROpenErr = forge.ErrReleasePRNotOpen
+
+	r := newTestReleaser(t, cfg, stub)
+
+	// when: the run attempts to adopt and refresh the pull request
+	_, err := r.Release(t.Context(), false)
+
+	// then: adoption aborts with ErrReleasePRNotOpen without requesting reviewers, labeling, or pushing
+	testastic.ErrorIs(t, err, forge.ErrReleasePRNotOpen)
+	testastic.Equal(t, 1, stub.ensurePROpenCalls)
+	testastic.Equal(t, 0, stub.requestReviewersCalls)
+	testastic.Equal(t, 0, len(stub.markPendingCalls))
+	testastic.Equal(t, 0, stub.updateFilesCalls)
+	testastic.Equal(t, 0, stub.updatePRCalls)
+}
+
+func TestReleaseRefreshAbortsWhenPRClosedMidRefresh(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []config.AutoMergeMode{
+		config.AutoMergeModeProvider,
+		config.AutoMergeModeDirect,
+	} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+
+			// given: an open pending release PR that merges or closes before UpdateReleasePR runs
+			cfg := config.Default()
+			cfg.Release.AutoMerge = true
+			cfg.Release.AutoMergeMode = mode
+
+			stub := newProviderStub()
+			stub.openPending = []*forge.PullRequest{{
+				Number: 7,
+				URL:    "https://example.com/pr/7",
+				Branch: "yeet/release-main",
+			}}
+			stub.commits = []history.CommitEntry{{
+				Hash:    "abcdef1234567890",
+				Message: "feat: add a thing",
+			}}
+			stub.updatePRErr = forge.ErrReleasePRNotOpen
+
+			r := newTestReleaser(t, cfg, stub)
+
+			// when: the run attempts to refresh the pull request
+			_, err := r.Release(t.Context(), false)
+
+			// then: the refresh aborts with ErrReleasePRNotOpen without triggering auto-merge
+			testastic.ErrorIs(t, err, forge.ErrReleasePRNotOpen)
+			testastic.Equal(t, 1, stub.updatePRCalls)
+			testastic.Equal(t, 0, stub.mergePRCalls)
+			testastic.Equal(t, 0, len(stub.autoMergeNumbers))
+		})
+	}
 }
 
 func TestReleaseRejectsOversizedPRBodyBeforeUpdatingFiles(t *testing.T) {

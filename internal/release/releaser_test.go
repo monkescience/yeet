@@ -1682,7 +1682,9 @@ func TestReleaseAdoptsUnlabelledPendingPRRequestsReviewers(t *testing.T) {
 		testastic.SliceEqual(t, pendingPhaseOnly(), stub.releasePRStub.setLabelPhases)
 		testastic.False(t, result.PullRequest.NeedsPendingLabel)
 		testastic.SliceEqual(t, []string{
+			"EnsureReleasePROpen",
 			"RequestReleasePRReviewers",
+			"EnsureReleasePROpen",
 			"UpdateFiles",
 			"UpdateReleasePR",
 		}, stub.sequence.calls)

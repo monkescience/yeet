@@ -241,6 +241,7 @@ const (
 	providerContractReleaseNotes                                             = "release notes"
 	providerContractChangelogContent                                         = "# Changelog\n"
 	providerContractReleaseBranch                                            = "release-main"
+	providerContractPushedCommitSHA                                          = "6e6577636f6d6d69747368610000000000000000"
 	providerContractPendingBranch                                            = "yeet/release-main"
 	providerContractLookalikeBranch                                          = "yeet/release-main-attacker"
 	providerContractFeatureBranch                                            = "feature/work"
@@ -512,7 +513,7 @@ func TestProviderContract(t *testing.T) {
 				p := harness.newProvider(t, server)
 
 				// when: UpdateReleasePR is invoked with a new body and reviewers for PR 42
-				err := p.UpdateReleasePR(context.Background(), 42, forge.ReleasePROptions{
+				err := p.UpdateReleasePR(context.Background(), 42, providerContractPushedCommitSHA, forge.ReleasePROptions{
 					Title:     providerContractReleaseTitle,
 					Body:      "updated release body",
 					Reviewers: []string{providerContractReviewerAlice},
@@ -867,7 +868,7 @@ func TestProviderContract(t *testing.T) {
 				p := harness.newProvider(t, server)
 
 				// when: UpdateFiles is invoked with CHANGELOG.md and VERSION.txt against the release branch
-				err := p.UpdateFiles(
+				pushedSHA, err := p.UpdateFiles(
 					context.Background(),
 					providerContractReleaseBranch,
 					providerContractBaseBranch,
@@ -878,8 +879,9 @@ func TestProviderContract(t *testing.T) {
 					"chore: release v1.2.3",
 				)
 
-				// then: the file updates are committed without error
+				// then: the file updates are committed and the pushed commit SHA is returned
 				testastic.NoError(t, err)
+				testastic.Equal(t, providerContractPushedCommitSHA, pushedSHA)
 			})
 
 			t.Run("returns file not found error", func(t *testing.T) {

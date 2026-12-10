@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/monkescience/testastic"
+	"github.com/monkescience/yeet/internal/forge"
+	"github.com/monkescience/yeet/internal/release"
 	"github.com/monkescience/yeet/internal/versionfile"
 )
 
@@ -52,4 +54,20 @@ func TestVersionFileDiagnosticsDescribeEverySentinel(t *testing.T) {
 			testastic.Equal(t, test.hint, diagnostic.hint)
 		})
 	}
+}
+
+func TestReleaseStateDiagnosticOverridesNotOpenPR(t *testing.T) {
+	t.Parallel()
+
+	// given: a FailureReleaseState baseline diagnostic and a wrapped ErrReleasePRNotOpen cause
+	diagnostic := releaseCategoryDiagnostic(release.FailureReleaseState, "")
+	cause := fmt.Errorf("update release PR #42: %w", forge.ErrReleasePRNotOpen)
+
+	// when: describing closed or merged release PR errors
+	described := describeReleasePRNotOpen(&diagnostic, cause)
+
+	// then: the message and hint override the default multiple-pending-PR wording
+	testastic.True(t, described)
+	testastic.Equal(t, "release pull request is no longer open", diagnostic.message)
+	testastic.Equal(t, "rerun release to finalize a merged pull request or replace a closed one", diagnostic.hint)
 }

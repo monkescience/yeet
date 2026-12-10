@@ -1,3 +1,9 @@
 {
-  "pushId": 1
+  "pushId": 1,
+  "refUpdates": [
+    {
+      "name": "refs/heads/release-main",
+      "newObjectId": "6e6577636f6d6d69747368610000000000000000"
+    }
+  ]
 }

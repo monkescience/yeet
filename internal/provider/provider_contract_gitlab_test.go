@@ -398,6 +398,12 @@ func gitLabOtherMembers(count int) []map[string]any {
 func handleGitLabUpdateReleasePRContract(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	t.Helper()
 
+	if r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42" {
+		writeJSON(t, w, map[string]any{"iid": 42, "state": "opened"})
+
+		return
+	}
+
 	if r.Method != http.MethodPut || r.URL.EscapedPath() != "/api/v4/projects/o%2Fr/merge_requests/42" {
 		fatalUnexpectedProviderRequest(t, "GitLab", r)
 
@@ -2017,7 +2023,7 @@ func TestGitLabUpdateFiles(t *testing.T) {
 	p := newGitLabContractProvider(t, server)
 
 	// when: two files are written onto the release branch off the base branch
-	err := p.UpdateFiles(
+	_, err := p.UpdateFiles(
 		context.Background(),
 		providerContractReleaseBranch,
 		providerContractBaseBranch,
@@ -2247,4 +2253,93 @@ func TestGitLabRequestReleasePRReviewers(t *testing.T) {
 		testastic.False(t, errors.Is(err, forge.ErrReviewerNotApplied))
 		testastic.ErrorContains(t, err, "merge request response is empty")
 	})
+
+	for _, state := range []string{"merged", "closed"} {
+		t.Run("rejects "+state+" merge request without updating reviewers", func(t *testing.T) {
+			t.Parallel()
+
+			// given: a GitLab MR that is no longer opened
+			var putCalls atomic.Int32
+
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/members/all":
+					writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/members_alice.json")
+				case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+					writeJSON(t, w, map[string]any{"iid": 42, "state": state, "reviewers": []any{}})
+				case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+					putCalls.Add(1)
+					writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/response.json")
+				default:
+					fatalUnexpectedProviderRequest(t, "GitLab", r)
+				}
+			}))
+
+			p := newGitLabContractProvider(t, server)
+
+			// when: requesting reviewers on the closed or merged MR
+			err := p.RequestReleasePRReviewers(t.Context(), 42, []string{providerContractReviewerAlice})
+
+			// then: ErrReleasePRNotOpen is returned and PUT is never sent
+			testastic.ErrorIs(t, err, forge.ErrReleasePRNotOpen)
+			testastic.Equal(t, int32(0), putCalls.Load())
+		})
+	}
+}
+
+func TestGitLabUpdateReleasePRWhenNoLongerOpen(t *testing.T) {
+	t.Parallel()
+
+	const olderHeadSHA = "6f6c646865616473686100000000000000000000"
+
+	tests := []struct {
+		name        string
+		state       string
+		headSHA     string
+		wantUpdated bool
+	}{
+		{name: "merged at an older head", state: "merged", headSHA: olderHeadSHA},
+		{name: "closed at the pushed head", state: "closed", headSHA: providerContractPushedCommitSHA},
+		{name: "merged at the pushed head", state: "merged", headSHA: providerContractPushedCommitSHA, wantUpdated: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a GitLab MR that is no longer open after the release branch push
+			var editCalls atomic.Int32
+
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+					writeJSON(t, w, map[string]any{"iid": 42, "state": tc.state, "sha": tc.headSHA})
+				case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+					editCalls.Add(1)
+					writeJSONFixture(t, w, "contracts/gitlab/update_release_pr/response.json")
+				default:
+					fatalUnexpectedProviderRequest(t, "GitLab", r)
+				}
+			}))
+
+			p := newGitLabContractProvider(t, server)
+
+			// when: updating the description after pushing providerContractPushedCommitSHA
+			err := p.UpdateReleasePR(t.Context(), 42, providerContractPushedCommitSHA, forge.ReleasePROptions{
+				Title: providerContractReleaseTitle,
+				Body:  "updated release body",
+			})
+
+			// then: only a merge at the pushed head still receives the matching description
+			if tc.wantUpdated {
+				testastic.NoError(t, err)
+				testastic.Equal(t, int32(1), editCalls.Load())
+
+				return
+			}
+
+			testastic.ErrorIs(t, err, forge.ErrReleasePRNotOpen)
+			testastic.Equal(t, int32(0), editCalls.Load())
+		})
+	}
 }

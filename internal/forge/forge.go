@@ -91,7 +91,8 @@ type Provider interface {
 	CreateRelease(ctx context.Context, opts ReleaseOptions) (*Release, error)
 	CreateReleasePR(ctx context.Context, opts ReleasePROptions) (*PullRequest, error)
 	RequestReleasePRReviewers(ctx context.Context, number int, reviewers []string) error
-	UpdateReleasePR(ctx context.Context, number int, opts ReleasePROptions) error
+	EnsureReleasePROpen(ctx context.Context, number int) error
+	UpdateReleasePR(ctx context.Context, number int, pushedSHA string, opts ReleasePROptions) error
 	FindOpenPendingReleasePRs(
 		ctx context.Context,
 		baseBranch, pendingLabel string,
@@ -117,7 +118,7 @@ type Provider interface {
 	PreflightReleasePRTagging(ctx context.Context, taggedLabel string) error
 	MaxPRBodyLength() int
 	GetFile(ctx context.Context, branch, path string) (string, error)
-	UpdateFiles(ctx context.Context, branch, base string, files map[string]FileUpdate, message string) error
+	UpdateFiles(ctx context.Context, branch, base string, files map[string]FileUpdate, message string) (string, error)
 	RepoURL() string
 	PathPrefix() string
 	CompareURL(fromRef, toRef string) string
@@ -131,6 +132,7 @@ var (
 	ErrReleasePRLabelsRejected = errors.New("release PR labels rejected")
 	ErrCommitBoundaryNotFound  = errors.New("commit boundary not found")
 	ErrNoPR                    = errors.New("no release PR found")
+	ErrReleasePRNotOpen        = errors.New("release PR is no longer open")
 	ErrFileNotFound            = errors.New("file not found")
 	ErrEmptyCommitSHA          = errors.New("empty commit SHA")
 	ErrInvalidCommitSHA        = errors.New("ref is not a commit SHA")

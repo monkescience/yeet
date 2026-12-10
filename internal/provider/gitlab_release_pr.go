@@ -104,6 +104,10 @@ func (g *GitLab) RequestReleasePRReviewers(ctx context.Context, number int, revi
 		return fmt.Errorf("read merge request !%d before requesting reviewers: %w", number, errGitLabMergeRequestMissing)
 	}
 
+	if !strings.EqualFold(current.State, gitlabMergeRequestOpenedState) {
+		return fmt.Errorf("request reviewers %v for merge request !%d: %w", reviewers, number, forge.ErrReleasePRNotOpen)
+	}
+
 	mergedIDs, changed := mergeGitLabReviewerIDs(current.Reviewers, reviewerIDs)
 	if !changed {
 		return nil
@@ -264,10 +268,40 @@ func (g *GitLab) MaxPRBodyLength() int {
 	return 0
 }
 
-func (g *GitLab) UpdateReleasePR(ctx context.Context, number int, opts forge.ReleasePROptions) error {
+func (g *GitLab) EnsureReleasePROpen(ctx context.Context, number int) error {
+	return g.ensureReleasePRUpdatable(ctx, number, "")
+}
+
+func (g *GitLab) ensureReleasePRUpdatable(ctx context.Context, number int, pushedSHA string) error {
+	current, _, err := g.client.MergeRequests.GetMergeRequest(g.projectID, int64(number), nil, gitlab.WithContext(ctx))
+	if err != nil {
+		return fmt.Errorf("check merge request !%d state: %w", number, err)
+	}
+
+	if current == nil {
+		return fmt.Errorf("check merge request !%d state: %w", number, forge.ErrReleasePRNotOpen)
+	}
+
+	isOpen := strings.EqualFold(current.State, gitlabMergeRequestOpenedState)
+	mergedAtPushedHead := strings.EqualFold(current.State, gitlabMergeRequestMergedState) &&
+		pushedSHA != "" && current.SHA == pushedSHA
+
+	if !isOpen && !mergedAtPushedHead {
+		return fmt.Errorf("check merge request !%d state: %w", number, forge.ErrReleasePRNotOpen)
+	}
+
+	return nil
+}
+
+func (g *GitLab) UpdateReleasePR(ctx context.Context, number int, pushedSHA string, opts forge.ReleasePROptions) error {
 	g.logger.DebugContext(ctx, "updating merge request", logattr.PullRequestNumber(int64(number)))
 
-	_, _, err := g.client.MergeRequests.UpdateMergeRequest(g.projectID, int64(number), &gitlab.UpdateMergeRequestOptions{
+	err := g.ensureReleasePRUpdatable(ctx, number, pushedSHA)
+	if err != nil {
+		return err
+	}
+
+	_, _, err = g.client.MergeRequests.UpdateMergeRequest(g.projectID, int64(number), &gitlab.UpdateMergeRequestOptions{
 		Title:       new(opts.Title),
 		Description: new(opts.Body),
 	}, gitlab.WithContext(ctx))

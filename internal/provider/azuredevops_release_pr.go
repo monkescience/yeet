@@ -167,13 +167,36 @@ func (a *AzureDevOps) MaxPRBodyLength() int {
 	return azureDevOpsMaxPRBodyLength
 }
 
-func (a *AzureDevOps) UpdateReleasePR(ctx context.Context, number int, opts forge.ReleasePROptions) error {
+func (a *AzureDevOps) EnsureReleasePROpen(ctx context.Context, number int) error {
+	current, err := a.getPullRequest(ctx, number)
+	if err != nil {
+		return err
+	}
+
+	if current == nil || current.Status == nil || *current.Status != git.PullRequestStatusValues.Active {
+		return fmt.Errorf("check pull request !%d state: %w", number, forge.ErrReleasePRNotOpen)
+	}
+
+	return nil
+}
+
+func (a *AzureDevOps) UpdateReleasePR(
+	ctx context.Context,
+	number int,
+	_ string,
+	opts forge.ReleasePROptions,
+) error {
 	gitClient, err := a.client(ctx)
 	if err != nil {
 		return err
 	}
 
 	a.logger.DebugContext(ctx, "updating pull request", logattr.PullRequestNumber(int64(number)))
+
+	err = a.EnsureReleasePROpen(ctx, number)
+	if err != nil {
+		return err
+	}
 
 	update := git.GitPullRequest{
 		Title:       new(opts.Title),

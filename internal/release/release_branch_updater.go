@@ -32,7 +32,7 @@ func (u *releaseBranchUpdater) updateFiles(
 	branch string,
 	plans []TargetPlan,
 	commitSubject string,
-) error {
+) (string, error) {
 	r := u.core
 	files := map[string]forge.FileUpdate{}
 	changelogFiles := map[string]struct{}{}
@@ -40,7 +40,7 @@ func (u *releaseBranchUpdater) updateFiles(
 	for _, plan := range plans {
 		target, exists := r.targets[plan.ID]
 		if !exists {
-			return unknownTargetError(plan.ID, "")
+			return "", unknownTargetError(plan.ID, "")
 		}
 
 		changelogContent, err := u.releaseChangelogFileContent(
@@ -51,7 +51,7 @@ func (u *releaseBranchUpdater) updateFiles(
 			changelog.Render(plan.Entry),
 		)
 		if err != nil {
-			return err
+			return "", err
 		}
 
 		files[target.Changelog.File] = changelogContent
@@ -64,16 +64,16 @@ func (u *releaseBranchUpdater) updateFiles(
 
 		err = u.updateVersionFiles(ctx, files, changelogFiles, target, plan.ID, plan.NextVersion)
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
 
-	err := u.files.UpdateFiles(ctx, branch, r.run.baseBranch, files, commitSubject)
+	pushedSHA, err := u.files.UpdateFiles(ctx, branch, r.run.baseBranch, files, commitSubject)
 	if err != nil {
-		return fmt.Errorf("update release branch files: %w", err)
+		return "", fmt.Errorf("update release branch files: %w", err)
 	}
 
-	return nil
+	return pushedSHA, nil
 }
 
 func (u *releaseBranchUpdater) updateVersionFiles(

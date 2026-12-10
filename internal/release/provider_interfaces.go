@@ -40,7 +40,8 @@ type releasePRProvider interface {
 	) ([]*forge.PullRequest, error)
 	CreateReleasePR(ctx context.Context, opts forge.ReleasePROptions) (*forge.PullRequest, error)
 	RequestReleasePRReviewers(ctx context.Context, number int, reviewers []string) error
-	UpdateReleasePR(ctx context.Context, number int, opts forge.ReleasePROptions) error
+	EnsureReleasePROpen(ctx context.Context, number int) error
+	UpdateReleasePR(ctx context.Context, number int, pushedSHA string, opts forge.ReleasePROptions) error
 	EnsureAutoMerge(ctx context.Context, number int, opts forge.MergeReleasePROptions) error
 	MergeReleasePR(ctx context.Context, number int, opts forge.MergeReleasePROptions) (string, error)
 	releasePRLabelSetter
@@ -62,7 +63,12 @@ type releasePRTaggingPreflighter interface {
 
 type releaseFileProvider interface {
 	GetFile(ctx context.Context, branch, path string) (string, error)
-	UpdateFiles(ctx context.Context, branch, base string, files map[string]forge.FileUpdate, message string) error
+	UpdateFiles(
+		ctx context.Context,
+		branch, base string,
+		files map[string]forge.FileUpdate,
+		message string,
+	) (string, error)
 }
 
 type releasePublishingProvider interface {

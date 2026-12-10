@@ -46,7 +46,7 @@ func (g *GitLab) UpdateFiles(
 	branch, base string,
 	files map[string]forge.FileUpdate,
 	message string,
-) error {
+) (string, error) {
 	paths := make([]string, 0, len(files))
 
 	for path := range files {
@@ -79,7 +79,7 @@ func (g *GitLab) UpdateFiles(
 		slog.Bool("reset_to_base", true),
 	)
 
-	_, _, err := g.client.Commits.CreateCommit(g.projectID, &gitlab.CreateCommitOptions{
+	commit, _, err := g.client.Commits.CreateCommit(g.projectID, &gitlab.CreateCommitOptions{
 		Branch:        new(branch),
 		CommitMessage: new(message),
 		StartBranch:   new(base),
@@ -87,10 +87,14 @@ func (g *GitLab) UpdateFiles(
 		Force:         new(true),
 	}, gitlab.WithContext(ctx))
 	if err != nil {
-		return fmt.Errorf("force update branch %s: %w", branch, err)
+		return "", fmt.Errorf("force update branch %s: %w", branch, err)
 	}
 
 	g.logger.DebugContext(ctx, "updated files", slog.String("branch", branch))
 
-	return nil
+	if commit == nil {
+		return "", nil
+	}
+
+	return commit.ID, nil
 }

@@ -645,10 +645,15 @@ func (l *releaseUnitLifecycle) adoptUnlabeledReleasePR(ctx context.Context, exis
 		return nil
 	}
 
+	err := l.forge.EnsureReleasePROpen(ctx, existing.Number)
+	if err != nil {
+		return fmt.Errorf("adopt unlabeled release PR: %w", err)
+	}
+
 	slog.InfoContext(ctx, "adopting unlabeled pull request", slog.String("url", existing.URL))
 
 	if len(l.core.cfg.Release.Reviewers) > 0 {
-		err := l.forge.RequestReleasePRReviewers(ctx, existing.Number, l.core.cfg.Release.Reviewers)
+		err = l.forge.RequestReleasePRReviewers(ctx, existing.Number, l.core.cfg.Release.Reviewers)
 
 		switch {
 		case errors.Is(err, forge.ErrReviewerNotApplied):
@@ -661,7 +666,7 @@ func (l *releaseUnitLifecycle) adoptUnlabeledReleasePR(ctx context.Context, exis
 		}
 	}
 
-	err := l.labels.opened(ctx, existing.Number)
+	err = l.labels.opened(ctx, existing.Number)
 	if err != nil {
 		return err
 	}
@@ -863,12 +868,17 @@ func (l *releaseUnitLifecycle) updateExisting(
 	commitSubject string,
 	plans []TargetPlan,
 ) (*forge.PullRequest, error) {
-	err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
+	err := l.forge.EnsureReleasePROpen(ctx, existing.Number)
+	if err != nil {
+		return nil, fmt.Errorf("update release PR: %w", err)
+	}
+
+	pushedSHA, err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
 	if err != nil {
 		return nil, err
 	}
 
-	err = l.forge.UpdateReleasePR(ctx, existing.Number, prOpts)
+	err = l.forge.UpdateReleasePR(ctx, existing.Number, pushedSHA, prOpts)
 	if err != nil {
 		return nil, fmt.Errorf("update release PR: %w", err)
 	}
@@ -891,7 +901,7 @@ func (l *releaseUnitLifecycle) createNew(
 	commitSubject string,
 	plans []TargetPlan,
 ) (*forge.PullRequest, error) {
-	err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
+	_, err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
 	if err != nil {
 		return nil, err
 	}

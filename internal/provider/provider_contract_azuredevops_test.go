@@ -159,7 +159,7 @@ func TestAzureDevOpsUpdateFilesCreatesMissingBranchWithoutDuplicateLookups(t *te
 	p := newAzureDevOpsContractProvider(t, server)
 
 	// when: updating a file on the missing release branch
-	err := p.UpdateFiles(
+	_, err := p.UpdateFiles(
 		context.Background(),
 		providerContractReleaseBranch,
 		providerContractBaseBranch,
@@ -1407,6 +1407,12 @@ func azureDevOpsUpdateReleasePRHandler(t *testing.T) http.HandlerFunc {
 	t.Helper()
 
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == azureDevOpsContractRepoAPI("pullRequests/42") {
+			writeJSON(t, w, map[string]any{"pullRequestId": 42, "status": "active"})
+
+			return
+		}
+
 		if r.Method != http.MethodPatch || r.URL.Path != azureDevOpsContractRepoAPI("pullRequests/42") {
 			fatalUnexpectedProviderRequest(t, "Azure DevOps", r)
 
@@ -1878,4 +1884,61 @@ func TestAzureDevOpsRequestReleasePRReviewers(t *testing.T) {
 	// then: both reviewers are posted to the pull request reviewers endpoint
 	testastic.NoError(t, err)
 	testastic.True(t, requested.Load())
+}
+
+func TestAzureDevOpsUpdateReleasePRWhenNoLongerActive(t *testing.T) {
+	t.Parallel()
+
+	const olderHeadSHA = "6f6c646865616473686100000000000000000000"
+
+	tests := []struct {
+		name    string
+		state   string
+		headSHA string
+	}{
+		{name: "completed at an older head", state: "completed", headSHA: olderHeadSHA},
+		{name: "abandoned at the pushed head", state: "abandoned", headSHA: providerContractPushedCommitSHA},
+		{name: "completed at the pushed head", state: "completed", headSHA: providerContractPushedCommitSHA},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: an Azure DevOps PR that is no longer active after the release branch push
+			var editCalls atomic.Int32
+
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if handleAzureDevOpsBootstrap(t, w, r) {
+					return
+				}
+
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == azureDevOpsContractPullRequestAPI():
+					writeJSON(t, w, map[string]any{
+						"pullRequestId":         42,
+						"status":                tc.state,
+						"lastMergeSourceCommit": map[string]any{"commitId": tc.headSHA},
+					})
+				case r.Method == http.MethodPatch && r.URL.Path == azureDevOpsContractPullRequestAPI():
+					editCalls.Add(1)
+					writeJSONFixture(t, w, azureDevOpsContractFixture("update_release_pr", "pull_request.json"))
+				default:
+					fatalUnexpectedProviderRequest(t, "Azure DevOps", r)
+				}
+			}))
+
+			p := newAzureDevOpsContractProvider(t, server)
+
+			// when: updating the description after pushing providerContractPushedCommitSHA
+			err := p.UpdateReleasePR(t.Context(), 42, providerContractPushedCommitSHA, forge.ReleasePROptions{
+				Title: providerContractReleaseTitle,
+				Body:  "updated release body",
+			})
+
+			// then: completed and abandoned PRs are always rejected without sending PATCH
+			testastic.ErrorIs(t, err, forge.ErrReleasePRNotOpen)
+			testastic.Equal(t, int32(0), editCalls.Load())
+		})
+	}
 }

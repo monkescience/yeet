@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -381,4 +382,79 @@ func assertSuccessfulReleaseUnit(t *testing.T, result *testastic.RunResult) {
 	stderr := ansi.Strip(result.Stderr)
 	testastic.Contains(t, stderr, "INFO  created release pull request")
 	testastic.Equal(t, 1, strings.Count(stderr, "INFO  created release pull request"))
+}
+
+func TestDiagnosticsReleasePRNoLongerOpen(t *testing.T) {
+	t.Parallel()
+
+	// given: an open release PR in the list response that closes before refresh updates the branch
+	existingBody := readTestFile(
+		t,
+		"testdata/release/gitlab_adopts_unlabeled_release_m_r/existing_merge_request_body.input.md",
+	)
+	repoDir, shas := fixture.WriteRepoWithHistory(t, "https://github.com/testorg/testrepo.git", "main",
+		[]fixture.RepoCommit{
+			{Message: "chore: release v1.0.0", Tag: "v1.0.0"},
+			{Message: "feat: add a thing"},
+		})
+
+	fake := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+		Owner:                     "testorg",
+		Repo:                      "testrepo",
+		LatestTag:                 "v1.0.0",
+		BoundarySHA:               shas[0],
+		BranchHeadSHA:             shas[1],
+		ExistingOpenReleasePRBody: existingBody,
+	})
+
+	var mutations atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			mutations.Add(1)
+			http.Error(w, "unexpected mutation after PR closed", http.StatusInternalServerError)
+
+			return
+		}
+
+		if r.URL.Path == "/api/v3/repos/testorg/testrepo/pulls/42" {
+			w.Header().Set("Content-Type", "application/json")
+			err := json.MarshalWrite(w, map[string]any{
+				"number": 42,
+				"state":  "closed",
+				"merged": true,
+				"head":   map[string]any{"sha": shas[0]},
+			})
+			testastic.NoError(t, err)
+
+			return
+		}
+
+		fake.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	configPath := fixture.WriteConfig(t, fixture.ConfigOptions{
+		Provider: "github",
+		Branch:   "main",
+		Host:     "github.com",
+		Owner:    "testorg",
+		Repo:     "testrepo",
+	})
+
+	// when: running `yeet release` while the PR closes concurrently
+	result := binary.RunWithOptions(t,
+		[]string{"release", "--config", configPath},
+		testastic.WithRunWorkDir(repoDir),
+		testastic.WithRunEnv(fixture.GitHubEnv(server, "main")...),
+	)
+
+	// then: yeet exits 1 with the closed-PR diagnostic and performs no branch or PR mutations
+	testastic.Equal(t, 1, result.ExitCode)
+	testastic.Equal(t, "", result.Stdout)
+	testastic.Equal(t, int32(0), mutations.Load())
+
+	stderr := ansi.Strip(result.Stderr)
+	testastic.Contains(t, stderr, "ERROR release pull request is no longer open")
+	testastic.Contains(t, stderr, `hint="rerun release to finalize a merged pull request or replace a closed one"`)
 }

@@ -138,7 +138,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
 
 				// then: the forge accepted the create and wrote the release-please style header
 				testastic.NoError(t, err)
@@ -175,7 +175,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
 
 				// then: both files land in one commit with the version rewritten
 				testastic.NoError(t, err)
@@ -232,7 +232,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), "yeet/release-main", plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), "yeet/release-main", plans, updateFilesCommitSubject)
 
 				// then: the collision is reported instead of prepending markdown into the version file
 				testastic.ErrorIs(t, err, errConflictingFileUpdate)
@@ -284,7 +284,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: release branch files are prepared and written
-				err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
 
 				// then: local blobs are read and the provider only receives one batched write
 				testastic.NoError(t, err)
@@ -327,7 +327,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
 
 				// then: changelog and JSON version file are updated
 				testastic.NoError(t, err)
@@ -372,7 +372,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
 
 				// then: changelog and JSON version file are updated with the calver string
 				testastic.NoError(t, err)
@@ -406,7 +406,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), "yeet/release-v1.2.4", plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), "yeet/release-v1.2.4", plans, updateFilesCommitSubject)
 
 				// then: missing markers abort the release and nothing is written
 				testastic.ErrorIs(t, err, versionfile.ErrNoMarkersFound)
@@ -443,7 +443,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
 
 				// then: the new entry is prepended and the changelog gains a top-level header
 				testastic.NoError(t, err)
@@ -498,7 +498,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), branch, plans, updateFilesCommitSubject)
 
 				// then: the shared changelog carries both entries in one file
 				testastic.NoError(t, err)
@@ -527,7 +527,7 @@ func TestUpdateReleaseBranchFiles(t *testing.T) {
 				}}
 
 				// when: updating release branch files
-				err := updater.updateFiles(t.Context(), "yeet/release-v1.2.4", plans, updateFilesCommitSubject)
+				_, err := updater.updateFiles(t.Context(), "yeet/release-v1.2.4", plans, updateFilesCommitSubject)
 
 				// then: the missing file is reported and nothing is written
 				testastic.ErrorIs(t, err, forge.ErrFileNotFound)
@@ -577,7 +577,7 @@ func TestUpdateReleaseBranchComposesSharedJSONVersionFile(t *testing.T) {
 	}
 
 	// when: writing the atomic release unit branch
-	err := updater.updateFiles(t.Context(), "release-group", plans, updateFilesCommitSubject)
+	_, err := updater.updateFiles(t.Context(), "release-group", plans, updateFilesCommitSubject)
 
 	// then: both pointer updates are composed into the same pending file content
 	testastic.NoError(t, err)

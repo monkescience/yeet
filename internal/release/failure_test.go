@@ -38,6 +38,7 @@ func TestClassifyFailure(t *testing.T) {
 		},
 		{name: "release branch", cause: errUnconfiguredReleaseBranch, kind: FailureReleaseBranch},
 		{name: "release state", cause: ErrMultiplePendingReleasePRs, kind: FailureReleaseState},
+		{name: "release pull request not open", cause: forge.ErrReleasePRNotOpen, kind: FailureReleaseState},
 		{
 			name:   "merge blocked",
 			cause:  &forge.MergeBlockedError{Reason: forge.MergeBlockedReasonPolicy},

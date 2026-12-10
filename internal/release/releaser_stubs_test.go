@@ -362,8 +362,12 @@ type releasePRStub struct {
 	requestReviewersNumber []int
 	requestReviewersLists  [][]string
 	requestReviewersErr    error
+	ensurePROpenCalls      int
+	ensurePROpenErr        error
 	updatePRCalls          int
 	updatePROptions        []forge.ReleasePROptions
+	updatePRPushedSHAs     []string
+	updatePRErr            error
 
 	markPendingCalls  []int
 	markPendingLabels []forge.ReleasePRLabels
@@ -427,13 +431,27 @@ func (s *releasePRStub) RequestReleasePRReviewers(
 	return s.requestReviewersErr
 }
 
-func (s *releasePRStub) UpdateReleasePR(_ context.Context, _ int, opts forge.ReleasePROptions) error {
+func (s *releasePRStub) EnsureReleasePROpen(_ context.Context, _ int) error {
+	s.sequence.record("EnsureReleasePROpen")
+
+	s.ensurePROpenCalls++
+
+	return s.ensurePROpenErr
+}
+
+func (s *releasePRStub) UpdateReleasePR(
+	_ context.Context,
+	_ int,
+	pushedSHA string,
+	opts forge.ReleasePROptions,
+) error {
 	s.sequence.record("UpdateReleasePR")
 
 	s.updatePRCalls++
+	s.updatePRPushedSHAs = append(s.updatePRPushedSHAs, pushedSHA)
 	s.updatePROptions = append(s.updatePROptions, opts)
 
-	return nil
+	return s.updatePRErr
 }
 
 func (s *releasePRStub) FindOpenPendingReleasePRs(
@@ -537,6 +555,7 @@ type releaseFileStub struct {
 
 	updateFilesCalls    int
 	updateFilesMessages []string
+	updateFilesSHA      string
 	getFileCalls        int
 	getFileCallsByKey   map[string]int
 
@@ -560,7 +579,7 @@ func (s *releaseFileStub) UpdateFiles(
 	branch, base string,
 	files map[string]forge.FileUpdate,
 	message string,
-) error {
+) (string, error) {
 	s.sequence.record("UpdateFiles")
 
 	s.updateFilesCalls++
@@ -596,7 +615,7 @@ func (s *releaseFileStub) UpdateFiles(
 		})
 	}
 
-	return nil
+	return s.updateFilesSHA, nil
 }
 
 type releasePublishingStub struct {

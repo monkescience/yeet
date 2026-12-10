@@ -301,7 +301,7 @@ func mergeDetailExplains(reason release.MergeReason) bool {
 }
 
 func describeProviderResource(d *diagnostic, failure *release.Failure) bool {
-	described := false
+	described := describeReleasePRNotOpen(d, failure)
 
 	if branch, ok := errors.AsType[*provider.BranchUpdateError](failure); ok {
 		d.message = "could not update release branch"
@@ -334,6 +334,17 @@ func describeProviderResource(d *diagnostic, failure *release.Failure) bool {
 	}
 
 	return described
+}
+
+func describeReleasePRNotOpen(d *diagnostic, err error) bool {
+	if !errors.Is(err, forge.ErrReleasePRNotOpen) {
+		return false
+	}
+
+	d.message = "release pull request is no longer open"
+	d.hint = "rerun release to finalize a merged pull request or replace a closed one"
+
+	return true
 }
 
 func describeLabel(d *diagnostic, failure *release.Failure) {

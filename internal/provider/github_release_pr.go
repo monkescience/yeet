@@ -138,10 +138,35 @@ func (g *GitHub) MaxPRBodyLength() int {
 	return gitHubMaxPRBodyLength
 }
 
-func (g *GitHub) UpdateReleasePR(ctx context.Context, number int, opts forge.ReleasePROptions) error {
+func (g *GitHub) EnsureReleasePROpen(ctx context.Context, number int) error {
+	return g.ensureReleasePRUpdatable(ctx, number, "")
+}
+
+func (g *GitHub) ensureReleasePRUpdatable(ctx context.Context, number int, pushedSHA string) error {
+	current, _, err := g.client.PullRequests.Get(ctx, g.repo.Owner, g.repo.Name, number)
+	if err != nil {
+		return fmt.Errorf("check pull request #%d state: %w", number, err)
+	}
+
+	isOpen := !current.GetMerged() && strings.EqualFold(current.GetState(), "open")
+	mergedAtPushedHead := current.GetMerged() && pushedSHA != "" && current.GetHead().GetSHA() == pushedSHA
+
+	if !isOpen && !mergedAtPushedHead {
+		return fmt.Errorf("check pull request #%d state: %w", number, forge.ErrReleasePRNotOpen)
+	}
+
+	return nil
+}
+
+func (g *GitHub) UpdateReleasePR(ctx context.Context, number int, pushedSHA string, opts forge.ReleasePROptions) error {
 	g.logger.DebugContext(ctx, "updating pull request", logattr.PullRequestNumber(int64(number)))
 
-	_, _, err := g.client.PullRequests.Edit(ctx, g.repo.Owner, g.repo.Name, number, &github.PullRequest{
+	err := g.ensureReleasePRUpdatable(ctx, number, pushedSHA)
+	if err != nil {
+		return err
+	}
+
+	_, _, err = g.client.PullRequests.Edit(ctx, g.repo.Owner, g.repo.Name, number, &github.PullRequest{
 		Title: new(opts.Title),
 		Body:  new(opts.Body),
 	})

@@ -157,7 +157,7 @@ func (a *AzureDevOps) UpdateFiles(
 	branch, base string,
 	files map[string]forge.FileUpdate,
 	message string,
-) error {
+) (string, error) {
 	a.logger.DebugContext(ctx, "updating files",
 		slog.String("branch", branch),
 		slog.String("base", base),
@@ -167,14 +167,14 @@ func (a *AzureDevOps) UpdateFiles(
 
 	branchTip, err := a.resetBranchToBase(ctx, branch, base)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	changes := a.buildPushChanges(files)
 
 	gitClient, err := a.client(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	branchRef := "refs/heads/" + branch
@@ -191,13 +191,13 @@ func (a *AzureDevOps) UpdateFiles(
 		}},
 	}
 
-	_, err = gitClient.CreatePush(ctx, git.CreatePushArgs{
+	pushed, err := gitClient.CreatePush(ctx, git.CreatePushArgs{
 		Push:         &push,
 		RepositoryId: &a.repo,
 		Project:      &a.project,
 	})
 	if err != nil {
-		return fmt.Errorf("push to branch %q: %w", branch, err)
+		return "", fmt.Errorf("push to branch %q: %w", branch, err)
 	}
 
 	a.logger.DebugContext(ctx, "updated files",
@@ -205,7 +205,15 @@ func (a *AzureDevOps) UpdateFiles(
 		slog.Int("files", len(files)),
 	)
 
-	return nil
+	return azureDevOpsPushedCommitSHA(pushed), nil
+}
+
+func azureDevOpsPushedCommitSHA(push *git.GitPush) string {
+	if push == nil || push.RefUpdates == nil || len(*push.RefUpdates) == 0 {
+		return ""
+	}
+
+	return derefString((*push.RefUpdates)[0].NewObjectId)
 }
 
 func (a *AzureDevOps) resetBranchToBase(ctx context.Context, branch, base string) (string, error) {
