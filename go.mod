@@ -2,7 +2,7 @@ module github.com/monkescience/yeet
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	charm.land/glamour/v2 v2.1.0
