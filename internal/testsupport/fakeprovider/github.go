@@ -31,6 +31,7 @@ type GitHubOptions struct {
 	OffBranchSHAs                 []string
 	MergedPendingRelease          bool
 	UnlabeledMergedRelease        bool
+	UnlabeledOpenReleasePR        bool
 	MergedPendingReleaseBody      string
 	Files                         map[string]string
 	MultipleOpenPRs               bool
@@ -1512,6 +1513,10 @@ func githubPendingPR(opts GitHubOptions, number int) map[string]any {
 		},
 		"base":   map[string]any{githubKeyRef: fakeBaseBranch},
 		"labels": []map[string]any{{githubKeyName: fakePendingReleaseTag}},
+	}
+
+	if opts.UnlabeledOpenReleasePR {
+		pr["labels"] = []map[string]any{}
 	}
 
 	if opts.AutoMergeAlreadyEnabled {

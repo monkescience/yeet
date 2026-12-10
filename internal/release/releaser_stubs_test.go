@@ -355,11 +355,15 @@ type releasePRStub struct {
 
 	maxPRBodyLength int
 
-	createPRCalls     int
-	createPROptions   []forge.ReleasePROptions
-	createPRErrByCall map[int]error
-	updatePRCalls     int
-	updatePROptions   []forge.ReleasePROptions
+	createPRCalls          int
+	createPROptions        []forge.ReleasePROptions
+	createPRErrByCall      map[int]error
+	requestReviewersCalls  int
+	requestReviewersNumber []int
+	requestReviewersLists  [][]string
+	requestReviewersErr    error
+	updatePRCalls          int
+	updatePROptions        []forge.ReleasePROptions
 
 	markPendingCalls  []int
 	markPendingLabels []forge.ReleasePRLabels
@@ -407,6 +411,20 @@ func (s *releasePRStub) CreateReleasePR(
 	s.pullRequests[opts.ReleaseBranch] = pr
 
 	return pr, nil
+}
+
+func (s *releasePRStub) RequestReleasePRReviewers(
+	_ context.Context,
+	number int,
+	reviewers []string,
+) error {
+	s.sequence.record("RequestReleasePRReviewers")
+
+	s.requestReviewersCalls++
+	s.requestReviewersNumber = append(s.requestReviewersNumber, number)
+	s.requestReviewersLists = append(s.requestReviewersLists, append([]string(nil), reviewers...))
+
+	return s.requestReviewersErr
 }
 
 func (s *releasePRStub) UpdateReleasePR(_ context.Context, _ int, opts forge.ReleasePROptions) error {

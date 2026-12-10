@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -314,7 +315,8 @@ func TestGitLabFailsWhenReviewerIsDropped(t *testing.T) {
 		Labels:        defaultReleasePRLabels(),
 	})
 
-	// then: the run fails naming the reviewer GitLab silently dropped
+	// then: the run fails naming the reviewer GitLab silently dropped and leaves the MR unlabeled
+	// so the next run adopts it and retries requesting reviewers
 	testastic.Error(t, err)
 	testastic.ErrorIs(t, err, forge.ErrReviewerNotApplied)
 	testastic.Equal(
@@ -323,7 +325,7 @@ func TestGitLabFailsWhenReviewerIsDropped(t *testing.T) {
 			"Ultimate)",
 		err.Error(),
 	)
-	testastic.True(t, pendingMarked)
+	testastic.False(t, pendingMarked)
 }
 
 func TestGitLabFindsReviewerOnLaterMemberPage(t *testing.T) {
@@ -2061,4 +2063,188 @@ func TestGitLabListTagRefsSkipsNullCommitTags(t *testing.T) {
 		{Name: "v1.0.0", CommitSHA: providerContractHeadSHA},
 		{Name: "v1.1.0", CommitSHA: secondSHA},
 	}, refs)
+}
+
+func TestGitLabRequestReleasePRReviewers(t *testing.T) {
+	t.Parallel()
+
+	t.Run("resolves and updates reviewers when MR has none", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a GitLab server resolving project members and updating MR 42 reviewer_ids
+		var reviewersRequested atomic.Bool
+
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/members/all":
+				switch r.URL.Query().Get("query") {
+				case providerContractReviewerAlice:
+					writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/members_alice.json")
+				case providerContractReviewerBob:
+					writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/members_bob.json")
+				default:
+					fatalUnexpectedProviderRequest(t, "GitLab", r)
+				}
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+				writeJSON(t, w, map[string]any{"iid": 42, "state": "opened", "reviewers": []any{}})
+			case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+				var request struct {
+					ReviewerIDs []int64 `json:"reviewer_ids"`
+				}
+				decodeJSONRequest(t, r, &request)
+				testastic.SliceEqual(t, []int64{101, 102}, request.ReviewerIDs)
+
+				reviewersRequested.Store(true)
+
+				writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/response.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: requesting reviewers for an existing merge request
+		err := p.RequestReleasePRReviewers(
+			t.Context(),
+			42,
+			[]string{providerContractReviewerAlice, providerContractReviewerBob},
+		)
+
+		// then: reviewers are resolved, updated, and verified
+		testastic.NoError(t, err)
+		testastic.True(t, reviewersRequested.Load())
+	})
+
+	t.Run("preserves manually added reviewers while adding configured ones", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an MR with an existing manual reviewer (id 205) and one configured reviewer already present (id 101)
+		var reviewersRequested atomic.Bool
+
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/members/all":
+				switch r.URL.Query().Get("query") {
+				case providerContractReviewerAlice:
+					writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/members_alice.json")
+				case providerContractReviewerBob:
+					writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/members_bob.json")
+				default:
+					fatalUnexpectedProviderRequest(t, "GitLab", r)
+				}
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+				writeJSON(t, w, map[string]any{
+					"iid":   42,
+					"state": "opened",
+					"reviewers": []map[string]any{
+						{"id": 205, "username": "manual-reviewer"},
+						{"id": 101, "username": providerContractReviewerAlice},
+					},
+				})
+			case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+				var request struct {
+					ReviewerIDs []int64 `json:"reviewer_ids"`
+				}
+				decodeJSONRequest(t, r, &request)
+				testastic.SliceEqual(t, []int64{205, 101, 102}, request.ReviewerIDs)
+
+				reviewersRequested.Store(true)
+
+				writeJSON(t, w, map[string]any{
+					"iid":   42,
+					"state": "opened",
+					"reviewers": []map[string]any{
+						{"id": 205, "username": "manual-reviewer"},
+						{"id": 101, "username": providerContractReviewerAlice},
+						{"id": 102, "username": providerContractReviewerBob},
+					},
+				})
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: requesting configured reviewers on the MR
+		err := p.RequestReleasePRReviewers(
+			t.Context(),
+			42,
+			[]string{providerContractReviewerAlice, providerContractReviewerBob},
+		)
+
+		// then: existing manual reviewers are preserved alongside the configured reviewers
+		testastic.NoError(t, err)
+		testastic.True(t, reviewersRequested.Load())
+	})
+
+	t.Run("skips update when all configured reviewers are already assigned", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an MR that already has all configured reviewers plus a manual reviewer
+		var putCalls atomic.Int32
+
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/members/all":
+				switch r.URL.Query().Get("query") {
+				case providerContractReviewerAlice:
+					writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/members_alice.json")
+				default:
+					fatalUnexpectedProviderRequest(t, "GitLab", r)
+				}
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+				writeJSON(t, w, map[string]any{
+					"iid":   42,
+					"state": "opened",
+					"reviewers": []map[string]any{
+						{"id": 205, "username": "manual-reviewer"},
+						{"id": 101, "username": providerContractReviewerAlice},
+					},
+				})
+			case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+				putCalls.Add(1)
+				writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/response.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: requesting reviewers that are already on the MR
+		err := p.RequestReleasePRReviewers(t.Context(), 42, []string{providerContractReviewerAlice})
+
+		// then: no redundant PUT is sent
+		testastic.NoError(t, err)
+		testastic.Equal(t, int32(0), putCalls.Load())
+	})
+
+	t.Run("does not treat empty merge request payload as dropped reviewer", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a GitLab server returning JSON null for the merge request lookup
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/members/all":
+				writeJSONFixture(t, w, "contracts/gitlab/create_release_pr_reviewers/members_alice.json")
+			case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/42":
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte("null"))
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: requesting reviewers on the merge request
+		err := p.RequestReleasePRReviewers(t.Context(), 42, []string{providerContractReviewerAlice})
+
+		// then: it fails with a missing-MR error instead of ErrReviewerNotApplied
+		testastic.Error(t, err)
+		testastic.False(t, errors.Is(err, forge.ErrReviewerNotApplied))
+		testastic.ErrorContains(t, err, "merge request response is empty")
+	})
 }

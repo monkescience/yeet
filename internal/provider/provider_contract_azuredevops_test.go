@@ -1830,3 +1830,52 @@ func azureDevOpsMergeConflictedRefusedHandler(t *testing.T) http.HandlerFunc {
 		fatalUnexpectedProviderRequest(t, "Azure DevOps", r)
 	}
 }
+
+func TestAzureDevOpsRequestReleasePRReviewers(t *testing.T) {
+	t.Parallel()
+
+	// given: an Azure DevOps server resolving reviewer identities and adding them to PR 42
+	var requested atomic.Bool
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if handleAzureDevOpsBootstrap(t, w, r) {
+			return
+		}
+
+		switch {
+		case isAzureDevOpsIdentitiesRequest(r):
+			writeAzureDevOpsIdentityFixture(t, w, r)
+		case r.Method == http.MethodPost && r.URL.Path == azureDevOpsContractPullRequestAPI()+"/reviewers":
+			var body []struct {
+				ID string `json:"id"`
+			}
+			decodeJSONRequest(t, r, &body)
+			testastic.Equal(t, 2, len(body))
+			testastic.Equal(t, azureDevOpsContractReviewerAliceID, body[0].ID)
+			testastic.Equal(t, azureDevOpsContractReviewerBobID, body[1].ID)
+
+			requested.Store(true)
+
+			writeJSON(t, w, map[string]any{"count": 2, "value": body})
+		default:
+			fatalUnexpectedProviderRequest(t, "Azure DevOps", r)
+		}
+	})
+
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	p := newAzureDevOpsContractProvider(t, server)
+
+	// when: requesting reviewers for an existing PR
+	err := p.RequestReleasePRReviewers(
+		t.Context(),
+		42,
+		[]string{providerContractReviewerAlice, providerContractReviewerBob},
+	)
+
+	// then: both reviewers are posted to the pull request reviewers endpoint
+	testastic.NoError(t, err)
+	testastic.True(t, requested.Load())
+}

@@ -1988,3 +1988,44 @@ func TestGitHubListTagRefsSkipsNullCommitTags(t *testing.T) {
 		{Name: "v1.0.0", CommitSHA: providerContractHeadSHA},
 	}, refs)
 }
+
+func TestGitHubRequestReleasePRReviewers(t *testing.T) {
+	t.Parallel()
+
+	// given: a GitHub server validating collaborators and accepting reviewer requests for PR 42
+	var reviewersRequested atomic.Bool
+
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/collaborators/"+providerContractReviewerAlice:
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/collaborators/"+providerContractReviewerBob:
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/o/r/pulls/42/requested_reviewers":
+			var request struct {
+				Reviewers []string `json:"reviewers"`
+			}
+			decodeJSONRequest(t, r, &request)
+			testastic.SliceEqual(t, []string{providerContractReviewerAlice, providerContractReviewerBob}, request.Reviewers)
+
+			reviewersRequested.Store(true)
+
+			writeJSONFixture(t, w, "contracts/github/create_release_pr/response.json")
+		default:
+			fatalUnexpectedProviderRequest(t, "GitHub", r)
+		}
+	}))
+
+	p := newGitHubContractProvider(t, server)
+
+	// when: requesting reviewers for an existing PR
+	err := p.RequestReleasePRReviewers(
+		t.Context(),
+		42,
+		[]string{providerContractReviewerAlice, providerContractReviewerBob},
+	)
+
+	// then: collaborators are validated and reviewers are requested
+	testastic.NoError(t, err)
+	testastic.True(t, reviewersRequested.Load())
+}

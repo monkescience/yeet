@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/monkescience/yeet/internal/forge"
 	"github.com/monkescience/yeet/internal/logattr"
 )
@@ -73,6 +74,39 @@ func (a *AzureDevOps) CreateReleasePR(ctx context.Context, opts forge.ReleasePRO
 		URL:       a.pullRequestWebURL(prNumber),
 		Branch:    opts.ReleaseBranch,
 	}, nil
+}
+
+func (a *AzureDevOps) RequestReleasePRReviewers(ctx context.Context, number int, reviewers []string) error {
+	if len(reviewers) == 0 {
+		return nil
+	}
+
+	gitClient, err := a.client(ctx)
+	if err != nil {
+		return err
+	}
+
+	resolved, err := a.resolveReviewers(ctx, reviewers)
+	if err != nil {
+		return err
+	}
+
+	identityRefs := make([]webapi.IdentityRef, len(resolved))
+	for index, reviewer := range resolved {
+		identityRefs[index] = webapi.IdentityRef{Id: reviewer.Id}
+	}
+
+	_, err = gitClient.CreatePullRequestReviewers(ctx, git.CreatePullRequestReviewersArgs{
+		Reviewers:     &identityRefs,
+		RepositoryId:  &a.repo,
+		PullRequestId: &number,
+		Project:       &a.project,
+	})
+	if err != nil {
+		return fmt.Errorf("request reviewers %v for pull request !%d: %w", reviewers, number, err)
+	}
+
+	return nil
 }
 
 func (a *AzureDevOps) resolveReviewers(ctx context.Context, names []string) ([]git.IdentityRefWithVote, error) {

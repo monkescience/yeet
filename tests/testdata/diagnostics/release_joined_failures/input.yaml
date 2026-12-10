@@ -1,14 +1,16 @@
-provider: gitlab
+provider: azuredevops
 branch: main
 repository:
-  gitlab:
-    host: gitlab.com
-    project: group/service
+  azuredevops:
+    host: dev.azure.com
+    organization: contoso
+    project: platform
+    repo: yeet
 release:
   pull_request_mode: independent
-  reviewers:
-    - alice
-    - bob
+  labels:
+    extra:
+      - release
 targets:
   default:
     type: path

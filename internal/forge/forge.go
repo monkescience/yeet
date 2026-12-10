@@ -90,6 +90,7 @@ type Provider interface {
 	GetReleaseByTag(ctx context.Context, tag string) (*Release, error)
 	CreateRelease(ctx context.Context, opts ReleaseOptions) (*Release, error)
 	CreateReleasePR(ctx context.Context, opts ReleasePROptions) (*PullRequest, error)
+	RequestReleasePRReviewers(ctx context.Context, number int, reviewers []string) error
 	UpdateReleasePR(ctx context.Context, number int, opts ReleasePROptions) error
 	FindOpenPendingReleasePRs(
 		ctx context.Context,

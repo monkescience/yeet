@@ -27,6 +27,8 @@ var _ forgeMerge[*gitlab.AcceptMergeRequestOptions] = (*gitLabMerge)(nil)
 
 var errGitLabReleasePRLabelsInvalid = errors.New("invalid GitLab release PR labels")
 
+var errGitLabMergeRequestMissing = errors.New("merge request response is empty")
+
 func (g *GitLab) CreateReleasePR(ctx context.Context, opts forge.ReleasePROptions) (*forge.PullRequest, error) {
 	err := g.validateReleasePRLabels(ctx, opts.Labels)
 	if err != nil {
@@ -60,11 +62,6 @@ func (g *GitLab) CreateReleasePR(ctx context.Context, opts forge.ReleasePROption
 
 	err = verifyGitLabReviewers(opts.Reviewers, reviewerIDs, mr.Reviewers)
 	if err != nil {
-		markErr := g.SetReleasePRLabels(ctx, int(mr.IID), opts.Labels, forge.ReleasePRPhasePending)
-		if markErr != nil {
-			return nil, errors.Join(err, markErr)
-		}
-
 		return nil, err
 	}
 
@@ -81,6 +78,84 @@ func (g *GitLab) CreateReleasePR(ctx context.Context, opts forge.ReleasePROption
 		URL:       mr.WebURL,
 		Branch:    opts.ReleaseBranch,
 	}, nil
+}
+
+func (g *GitLab) RequestReleasePRReviewers(ctx context.Context, number int, reviewers []string) error {
+	if len(reviewers) == 0 {
+		return nil
+	}
+
+	reviewerIDs, err := g.resolveReviewerIDs(ctx, reviewers)
+	if err != nil {
+		return err
+	}
+
+	current, _, err := g.client.MergeRequests.GetMergeRequest(
+		g.projectID,
+		int64(number),
+		nil,
+		gitlab.WithContext(ctx),
+	)
+	if err != nil {
+		return fmt.Errorf("read merge request !%d before requesting reviewers: %w", number, err)
+	}
+
+	if current == nil {
+		return fmt.Errorf("read merge request !%d before requesting reviewers: %w", number, errGitLabMergeRequestMissing)
+	}
+
+	mergedIDs, changed := mergeGitLabReviewerIDs(current.Reviewers, reviewerIDs)
+	if !changed {
+		return nil
+	}
+
+	mr, _, err := g.client.MergeRequests.UpdateMergeRequest(
+		g.projectID,
+		int64(number),
+		&gitlab.UpdateMergeRequestOptions{ReviewerIDs: new(mergedIDs)},
+		gitlab.WithContext(ctx),
+	)
+	if err != nil {
+		return fmt.Errorf("request reviewers %v for merge request !%d: %w", reviewers, number, err)
+	}
+
+	if mr == nil {
+		return fmt.Errorf("request reviewers %v for merge request !%d: %w", reviewers, number, errGitLabMergeRequestMissing)
+	}
+
+	return verifyGitLabReviewers(reviewers, reviewerIDs, mr.Reviewers)
+}
+
+func mergeGitLabReviewerIDs(existing []*gitlab.BasicUser, requested []int64) ([]int64, bool) {
+	merged := make([]int64, 0, len(existing)+len(requested))
+	seen := make(map[int64]struct{}, len(existing)+len(requested))
+
+	for _, user := range existing {
+		if user == nil {
+			continue
+		}
+
+		if _, exists := seen[user.ID]; exists {
+			continue
+		}
+
+		seen[user.ID] = struct{}{}
+		merged = append(merged, user.ID)
+	}
+
+	changed := false
+
+	for _, id := range requested {
+		if _, exists := seen[id]; exists {
+			continue
+		}
+
+		seen[id] = struct{}{}
+		merged = append(merged, id)
+		changed = true
+	}
+
+	return merged, changed
 }
 
 func (g *GitLab) resolveReviewerIDs(ctx context.Context, usernames []string) ([]int64, error) {

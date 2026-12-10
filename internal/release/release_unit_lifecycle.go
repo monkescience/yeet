@@ -647,6 +647,20 @@ func (l *releaseUnitLifecycle) adoptUnlabeledReleasePR(ctx context.Context, exis
 
 	slog.InfoContext(ctx, "adopting unlabeled pull request", slog.String("url", existing.URL))
 
+	if len(l.core.cfg.Release.Reviewers) > 0 {
+		err := l.forge.RequestReleasePRReviewers(ctx, existing.Number, l.core.cfg.Release.Reviewers)
+
+		switch {
+		case errors.Is(err, forge.ErrReviewerNotApplied):
+			slog.WarnContext(ctx, "adopting unlabeled pull request without all configured reviewers",
+				slog.String("url", existing.URL),
+				slog.Any("reviewers", l.core.cfg.Release.Reviewers),
+			)
+		case err != nil:
+			return fmt.Errorf("request reviewers for unlabeled release PR: %w", err)
+		}
+	}
+
 	err := l.labels.opened(ctx, existing.Number)
 	if err != nil {
 		return err

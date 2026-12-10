@@ -1,7 +1,9 @@
 package integration_test
 
 import (
+	"bytes"
 	"encoding/json/v2"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -144,28 +146,28 @@ func TestDiagnosticsReleaseIndependentFailures(t *testing.T) {
 	t.Run("verbose output renders every failure suppressed by unit grouping", func(t *testing.T) {
 		t.Parallel()
 
-		// given: a release whose units fail for several reasons at once
-		repoDir, shas := fixture.WriteRepoWithHistory(t, "https://gitlab.com/group/service.git", "main",
+		// given: a release whose unit fails with multiple joined label errors at once
+		repoDir, shas := fixture.WriteRepoWithHistory(t, "https://dev.azure.com/contoso/platform/_git/yeet", "main",
 			[]fixture.RepoCommit{
 				{Message: "chore: release v1.0.0", Tag: "v1.0.0"},
 				{Message: "feat: add a thing"},
 			})
-		fake := fakeprovider.NewGitLab(t, fakeprovider.GitLabOptions{
-			Project:        "group/service",
-			LatestTag:      "v1.0.0",
-			BoundarySHA:    shas[0],
-			BranchHeadSHA:  shas[1],
-			Users:          map[string]int64{"alice": 1, "bob": 2},
-			ExistingLabels: []string{"yeet", "autorelease: pending", "autorelease: tagged"},
+		fake := fakeprovider.NewAzure(t, fakeprovider.AzureOptions{
+			Organization:  "contoso",
+			Project:       "platform",
+			Repo:          "yeet",
+			LatestTag:     "v1.0.0",
+			BoundarySHA:   shas[0],
+			BranchHeadSHA: shas[1],
 		})
-		server := gitLabJoinedFailureServer(t, fake)
+		server := azureJoinedFailureServer(t, fake)
 		configPath := absoluteTestFile(t, "testdata/diagnostics/release_joined_failures/input.yaml")
 
 		// when: releasing with verbose diagnostics
 		result := binary.RunWithOptions(t,
 			[]string{"release", "--verbose", "--config", configPath},
 			testastic.WithRunWorkDir(repoDir),
-			testastic.WithRunEnv(fixture.GitLabEnv(server, "main")...),
+			testastic.WithRunEnv(fixture.AzureEnv(server, "main")...),
 		)
 
 		// then: every failure the grouped summary suppressed is still rendered
@@ -210,32 +212,33 @@ func TestDiagnosticsReleaseVerboseDecisions(t *testing.T) {
 	testastic.Contains(t, stderr, "DEBUG rewrote changelog path=CHANGELOG.md next_version=1.1.0")
 }
 
-func gitLabJoinedFailureServer(t *testing.T, fake *httptest.Server) *httptest.Server {
+func azureJoinedFailureServer(t *testing.T, fake *httptest.Server) *httptest.Server {
 	t.Helper()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/merge_requests") {
-			response := httptest.NewRecorder()
-			fake.Config.Handler.ServeHTTP(response, r)
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/labels") {
+			var payload struct {
+				Name string `json:"name"`
+			}
 
-			var payload map[string]any
-
-			err := json.Unmarshal(response.Body.Bytes(), &payload)
-			testastic.NoError(t, err)
-			delete(payload, "reviewers")
-
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(response.Code)
-			err = json.MarshalWrite(w, payload)
+			body, err := io.ReadAll(r.Body)
 			testastic.NoError(t, err)
 
-			return
-		}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 
-		if r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/merge_requests/42") {
-			http.Error(w, "private-label-response", http.StatusForbidden)
+			err = json.Unmarshal(body, &payload)
+			testastic.NoError(t, err)
 
-			return
+			switch payload.Name {
+			case "yeet":
+				http.Error(w, "private-label-response", http.StatusForbidden)
+
+				return
+			case "release":
+				http.Error(w, "private-label-response", http.StatusBadRequest)
+
+				return
+			}
 		}
 
 		fake.Config.Handler.ServeHTTP(w, r)

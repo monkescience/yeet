@@ -404,7 +404,7 @@
         },
         "reviewers": {
           "type": "array",
-          "description": "Reviewers requested on the release PR/MR when it is created. GitHub and GitLab: usernames. Azure DevOps: email or unique display name. Applied on create only, never reapplied on update.",
+          "description": "Reviewers requested on the release PR/MR when it is created. GitHub and GitLab: usernames. Azure DevOps: email or unique display name. Applied on create and when adopting an unlabeled release PR, never reapplied on normal updates.",
           "items": {
             "type": "string",
             "minLength": 1,

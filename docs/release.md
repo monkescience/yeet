@@ -60,7 +60,7 @@ release:
     - alice
 ```
 
-Reviewers are requested when the PR/MR is created. Later changes you make by hand are kept.
+Reviewers are requested when the PR/MR is created and when adopting an unlabeled release PR/MR. Later changes you make by hand are kept on normal updates.
 
 | Provider | Identifier | Notes |
 |---|---|---|

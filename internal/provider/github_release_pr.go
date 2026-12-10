@@ -52,17 +52,10 @@ func (g *GitHub) CreateReleasePR(ctx context.Context, opts forge.ReleasePROption
 	)
 
 	if len(opts.Reviewers) > 0 {
-		_, _, err = g.client.PullRequests.RequestReviewers(ctx, g.repo.Owner, g.repo.Name, pr.GetNumber(),
-			github.ReviewersRequest{Reviewers: opts.Reviewers})
+		err = g.requestPullRequestReviewers(ctx, pr.GetNumber(), opts.Reviewers)
 		if err != nil {
-			return nil, fmt.Errorf("request reviewers %v for pull request #%d: %w",
-				opts.Reviewers, pr.GetNumber(), err)
+			return nil, err
 		}
-
-		g.logger.DebugContext(ctx, "requested reviewers",
-			logattr.PullRequestNumber(int64(pr.GetNumber())),
-			slog.Int("reviewer_count", len(opts.Reviewers)),
-		)
 	}
 
 	return &forge.PullRequest{
@@ -73,6 +66,34 @@ func (g *GitHub) CreateReleasePR(ctx context.Context, opts forge.ReleasePROption
 		URL:       pr.GetHTMLURL(),
 		Branch:    opts.ReleaseBranch,
 	}, nil
+}
+
+func (g *GitHub) RequestReleasePRReviewers(ctx context.Context, number int, reviewers []string) error {
+	if len(reviewers) == 0 {
+		return nil
+	}
+
+	err := g.validateReviewers(ctx, reviewers)
+	if err != nil {
+		return err
+	}
+
+	return g.requestPullRequestReviewers(ctx, number, reviewers)
+}
+
+func (g *GitHub) requestPullRequestReviewers(ctx context.Context, number int, reviewers []string) error {
+	_, _, err := g.client.PullRequests.RequestReviewers(ctx, g.repo.Owner, g.repo.Name, number,
+		github.ReviewersRequest{Reviewers: reviewers})
+	if err != nil {
+		return fmt.Errorf("request reviewers %v for pull request #%d: %w", reviewers, number, err)
+	}
+
+	g.logger.DebugContext(ctx, "requested reviewers",
+		logattr.PullRequestNumber(int64(number)),
+		slog.Int("reviewer_count", len(reviewers)),
+	)
+
+	return nil
 }
 
 func (g *GitHub) validateReviewers(ctx context.Context, reviewers []string) error {

@@ -1646,6 +1646,144 @@ func TestReleaseAdoptsUnlabelledPendingPR(t *testing.T) {
 	testastic.False(t, result.PullRequest.NeedsPendingLabel)
 }
 
+func TestReleaseAdoptsUnlabelledPendingPRRequestsReviewers(t *testing.T) {
+	t.Parallel()
+
+	t.Run("requests reviewers before labelling when adopting an unlabelled PR", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an unlabelled open PR left behind when CreateReleasePR failed to request reviewers
+		cfg := config.Default()
+		cfg.Release.Reviewers = []string{"alice", "bob"}
+
+		stub := newProviderStub()
+		stub.openPending = []*forge.PullRequest{{
+			Number:            7,
+			URL:               "https://example.com/pr/7",
+			Branch:            "yeet/release-main",
+			NeedsPendingLabel: true,
+		}}
+		stub.commits = []history.CommitEntry{{
+			Hash:    "abcdef1234567890",
+			Message: "feat: add feature",
+		}}
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: releasing while that unlabelled PR is open
+		result, err := r.Release(t.Context(), false)
+
+		// then: reviewers are requested before the PR is marked pending and refreshed
+		testastic.NoError(t, err)
+		testastic.Equal(t, 1, stub.requestReviewersCalls)
+		testastic.SliceEqual(t, []int{7}, stub.requestReviewersNumber)
+		testastic.SliceEqual(t, []string{"alice", "bob"}, stub.requestReviewersLists[0])
+		testastic.SliceEqual(t, []int{7}, stub.markPendingCalls)
+		testastic.SliceEqual(t, pendingPhaseOnly(), stub.releasePRStub.setLabelPhases)
+		testastic.False(t, result.PullRequest.NeedsPendingLabel)
+		testastic.SliceEqual(t, []string{
+			"RequestReleasePRReviewers",
+			"UpdateFiles",
+			"UpdateReleasePR",
+		}, stub.sequence.calls)
+	})
+
+	t.Run("does not label the PR when requesting reviewers fails during adoption", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an unlabelled open PR where requesting reviewers still fails
+		cfg := config.Default()
+		cfg.Release.Reviewers = []string{"token-owner"}
+
+		reviewerErr := errors.New("review cannot be requested from pull request author")
+		stub := newProviderStub()
+		stub.openPending = []*forge.PullRequest{{
+			Number:            7,
+			URL:               "https://example.com/pr/7",
+			Branch:            "yeet/release-main",
+			NeedsPendingLabel: true,
+		}}
+		stub.commits = []history.CommitEntry{{
+			Hash:    "abcdef1234567890",
+			Message: "feat: add feature",
+		}}
+		stub.requestReviewersErr = reviewerErr
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: attempting to adopt and refresh the unlabelled PR
+		_, err := r.Release(t.Context(), false)
+
+		// then: the run fails and leaves the PR unlabelled so the failure is never masked
+		testastic.ErrorIs(t, err, reviewerErr)
+		testastic.Equal(t, 1, stub.requestReviewersCalls)
+		testastic.Equal(t, 0, len(stub.markPendingCalls))
+		testastic.Equal(t, 0, stub.updatePRCalls)
+	})
+
+	t.Run("labels the PR when the provider drops a requested reviewer during adoption", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an unlabelled open PR where the provider keeps only some of the requested reviewers
+		cfg := config.Default()
+		cfg.Release.Reviewers = []string{"alice", "bob"}
+
+		stub := newProviderStub()
+		stub.openPending = []*forge.PullRequest{{
+			Number:            7,
+			URL:               "https://example.com/pr/7",
+			Branch:            "yeet/release-main",
+			NeedsPendingLabel: true,
+		}}
+		stub.commits = []history.CommitEntry{{
+			Hash:    "abcdef1234567890",
+			Message: "feat: add feature",
+		}}
+		stub.requestReviewersErr = fmt.Errorf("%w: [bob]", forge.ErrReviewerNotApplied)
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: adopting and refreshing the unlabelled PR
+		result, err := r.Release(t.Context(), false)
+
+		// then: the PR is still labelled pending and refreshed so later runs do not fail forever
+		testastic.NoError(t, err)
+		testastic.Equal(t, 1, stub.requestReviewersCalls)
+		testastic.SliceEqual(t, []int{7}, stub.markPendingCalls)
+		testastic.Equal(t, 1, stub.updatePRCalls)
+		testastic.False(t, result.PullRequest.NeedsPendingLabel)
+	})
+
+	t.Run("does not re-request reviewers on an already labelled PR", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a pending PR that already carries the pending label
+		cfg := config.Default()
+		cfg.Release.Reviewers = []string{"alice"}
+
+		stub := newProviderStub()
+		stub.openPending = []*forge.PullRequest{{
+			Number: 7,
+			URL:    "https://example.com/pr/7",
+			Branch: "yeet/release-main",
+		}}
+		stub.commits = []history.CommitEntry{{
+			Hash:    "abcdef1234567890",
+			Message: "feat: add feature",
+		}}
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: refreshing the already labelled PR
+		_, err := r.Release(t.Context(), false)
+
+		// then: reviewers are not requested again
+		testastic.NoError(t, err)
+		testastic.Equal(t, 0, stub.requestReviewersCalls)
+		testastic.Equal(t, 1, stub.updatePRCalls)
+	})
+}
+
 func TestReleasePRCarriesReviewers(t *testing.T) {
 	t.Parallel()
 

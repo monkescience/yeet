@@ -39,6 +39,7 @@ type releasePRProvider interface {
 		baseBranch, pendingLabel string,
 	) ([]*forge.PullRequest, error)
 	CreateReleasePR(ctx context.Context, opts forge.ReleasePROptions) (*forge.PullRequest, error)
+	RequestReleasePRReviewers(ctx context.Context, number int, reviewers []string) error
 	UpdateReleasePR(ctx context.Context, number int, opts forge.ReleasePROptions) error
 	EnsureAutoMerge(ctx context.Context, number int, opts forge.MergeReleasePROptions) error
 	MergeReleasePR(ctx context.Context, number int, opts forge.MergeReleasePROptions) (string, error)
