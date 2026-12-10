@@ -668,6 +668,126 @@ func TestReleaseLabelsValidation(t *testing.T) {
 	}
 }
 
+func TestReleaseDotLabelsValidation(t *testing.T) {
+	t.Parallel()
+
+	validTargets := map[string]config.Target{
+		"app": {Type: config.TargetTypePath, Path: ".", TagPrefix: "v"},
+	}
+
+	rejected := []struct {
+		name   string
+		labels config.ReleaseLabelsConfig
+		want   string
+	}{
+		{
+			name: "dot pending label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: ".",
+				Tagged:  "tagged",
+			},
+			want: "invalid config: release.labels.pending \".\" must not be \".\" or \"..\"",
+		},
+		{
+			name: "double dot pending label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: "..",
+				Tagged:  "tagged",
+			},
+			want: "invalid config: release.labels.pending \"..\" must not be \".\" or \"..\"",
+		},
+		{
+			name: "dot tagged label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: "pending",
+				Tagged:  ".",
+			},
+			want: "invalid config: release.labels.tagged \".\" must not be \".\" or \"..\"",
+		},
+		{
+			name: "double dot tagged label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: "pending",
+				Tagged:  "..",
+			},
+			want: "invalid config: release.labels.tagged \"..\" must not be \".\" or \"..\"",
+		},
+		{
+			name: "dot extra label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: "pending",
+				Tagged:  "tagged",
+				Extra:   []string{"."},
+			},
+			want: "invalid config: release.labels.extra entry \".\" must not be \".\" or \"..\"",
+		},
+		{
+			name: "double dot extra label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: "pending",
+				Tagged:  "tagged",
+				Extra:   []string{".."},
+			},
+			want: "invalid config: release.labels.extra entry \"..\" must not be \".\" or \"..\"",
+		},
+		{
+			name: "trailing double dot segment pending label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: "foo/..",
+				Tagged:  "tagged",
+			},
+			want: "invalid config: release.labels.pending \"foo/..\" must not contain a \"..\" path segment",
+		},
+		{
+			name: "inner double dot segment extra label",
+			labels: config.ReleaseLabelsConfig{
+				Pending: "pending",
+				Tagged:  "tagged",
+				Extra:   []string{"a/../b"},
+			},
+			want: "invalid config: release.labels.extra entry \"a/../b\" must not contain a \"..\" path segment",
+		},
+	}
+
+	for _, tc := range rejected {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a config whose release label is a dot path segment
+			cfg := config.Default()
+			cfg.Targets = validTargets
+			cfg.Release.Labels = tc.labels
+
+			// when: validating the config
+			err := cfg.Validate()
+
+			// then: validation rejects the unsafe label name
+			testastic.Error(t, err)
+			testastic.ErrorIs(t, err, config.ErrInvalidConfig)
+			testastic.Equal(t, tc.want, err.Error())
+		})
+	}
+
+	t.Run("labels containing dots alongside other characters remain valid", func(t *testing.T) {
+		t.Parallel()
+
+		// given: labels that contain dots without being . or ..
+		cfg := config.Default()
+		cfg.Targets = validTargets
+		cfg.Release.Labels = config.ReleaseLabelsConfig{
+			Pending: "v1.0",
+			Tagged:  ".release",
+			Extra:   []string{"release..pending", "foo.", "area/release", "a/..b"},
+		}
+
+		// when: validating the config
+		err := cfg.Validate()
+
+		// then: validation succeeds
+		testastic.NoError(t, err)
+	})
+}
+
 func TestChangelogSectionHeadingValidation(t *testing.T) {
 	t.Parallel()
 

@@ -347,14 +347,32 @@ func validateLifecycleLabelName(path, name string) error {
 		return Invalidf("%s must not be blank", path)
 	}
 
-	if strings.Contains(name, ",") {
-		return Invalidf("%s %q must not contain a comma", path, name)
+	err := validateLabelCharacters(path, name)
+	if err != nil {
+		return err
 	}
 
 	if strings.EqualFold(name, "any") || strings.EqualFold(name, "none") {
 		return Invalidf("%s %q is a reserved label filter value", path,
 			name,
 		)
+	}
+
+	return nil
+}
+
+func validateLabelCharacters(subject, name string) error {
+	if strings.Contains(name, ",") {
+		return Invalidf("%s %q must not contain a comma", subject, name)
+	}
+
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "." || trimmed == ".." {
+		return Invalidf("%s %q must not be \".\" or \"..\"", subject, name)
+	}
+
+	if slices.Contains(strings.Split(trimmed, "/"), "..") {
+		return Invalidf("%s %q must not contain a \"..\" path segment", subject, name)
 	}
 
 	return nil
@@ -412,8 +430,9 @@ func validateReleaseExtraLabels(labels ReleaseLabelsConfig) error {
 			return Invalidf("release.labels.extra must not contain blank labels")
 		}
 
-		if strings.Contains(extra, ",") {
-			return Invalidf("release.labels.extra entry %q must not contain a comma", extra)
+		err := validateLabelCharacters("release.labels.extra entry", extra)
+		if err != nil {
+			return err
 		}
 
 		for _, existing := range seen {

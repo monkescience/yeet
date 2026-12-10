@@ -1,0 +1,1 @@
+ERROR invalid configuration: release.labels.extra entry ".." must not be "." or ".." path={{anyString}}

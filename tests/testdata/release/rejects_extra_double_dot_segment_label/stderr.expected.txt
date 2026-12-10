@@ -1,0 +1,1 @@
+ERROR invalid configuration: release.labels.extra entry "area/../release" must not contain a ".." path segment path={{anyString}}

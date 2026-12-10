@@ -15,12 +15,15 @@ func TestReleaseLabelConfigValidation(t *testing.T) {
 		"rejects_blank_pending_label",
 		"rejects_pending_label_with_surrounding_whitespace",
 		"rejects_pending_label_containing_a_comma",
+		"rejects_pending_dot_label",
 		"rejects_reserved_lifecycle_label_filter_value",
 		"rejects_matching_pending_and_tagged_labels",
 		"rejects_lifecycle_label_colliding_with_the_yeet_label",
 		"rejects_blank_extra_label",
 		"rejects_extra_label_with_surrounding_whitespace",
 		"rejects_extra_label_containing_a_comma",
+		"rejects_extra_double_dot_label",
+		"rejects_extra_double_dot_segment_label",
 		"rejects_extra_label_duplicating_a_lifecycle_label",
 	}
 
