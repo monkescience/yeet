@@ -175,7 +175,7 @@ func (r releaseRun) withChannelChangelogs(
 			)
 		}
 
-		if r.changelogFile != "" && len(targets) == 1 {
+		if r.changelogFile != "" {
 			target.Changelog.File = r.changelogFile
 		} else {
 			target.Changelog.File = channelChangelogFile(target.Changelog.File, r.channelName)

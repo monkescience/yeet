@@ -563,7 +563,7 @@
         },
         "changelog_file": {
           "type": "string",
-          "description": "Optional repo-relative channel changelog file path. By default yeet derives CHANGELOG.<channel>.md from each target changelog file.",
+          "description": "Optional repo-relative channel changelog file path for single-target setups. By default yeet derives CHANGELOG.<channel>.md from each target changelog file.",
           "minLength": 1
         }
       },

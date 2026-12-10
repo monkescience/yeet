@@ -254,6 +254,30 @@ func TestReleaseConfigValidation(t *testing.T) {
 		)
 	})
 
+	t.Run("rejects channel changelog_file with multiple targets", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a multi-target configuration that sets release.channels.beta.changelog_file
+		configPath := absoluteTestFile(
+			t,
+			"testdata/release/rejects_channel_changelog_file_with_multiple_targets/input.yaml",
+		)
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunEnv("GITHUB_REF_NAME=main"),
+		)
+
+		// then: yeet exits 1 and reports that channel changelog_file requires a single target
+		testastic.Equal(t, 1, result.ExitCode)
+		testastic.AssertFile(
+			t,
+			"testdata/release/rejects_channel_changelog_file_with_multiple_targets/stderr.expected.txt",
+			result.Stderr,
+		)
+	})
+
 	t.Run("rejects invalid release channel prerelease identifier", func(t *testing.T) {
 		t.Parallel()
 

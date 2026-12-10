@@ -1903,6 +1903,79 @@ func TestValidate(t *testing.T) {
 		testastic.Equal(t, "invalid config: release.channels.beta.branch \"main\" duplicates stable branch", err.Error())
 	})
 
+	t.Run("release channel changelog_file succeeds with single target", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a single-target config with a channel-level changelog_file override
+		cfg := config.Default()
+		cfg.Targets = map[string]config.Target{
+			"app": {Type: config.TargetTypePath, Path: ".", TagPrefix: "v"},
+		}
+		cfg.Release.Channels = map[string]config.ReleaseChannelConfig{
+			"beta": {Branch: "beta", Prerelease: "beta", ChangelogFile: "CHANGELOG.prerelease.md"},
+		}
+
+		// when: validating
+		err := cfg.Validate()
+
+		// then: single-target channel changelog_file is accepted
+		testastic.NoError(t, err)
+	})
+
+	t.Run("release channel changelog_file fails with multiple targets", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name     string
+			targets  map[string]config.Target
+			channels map[string]config.ReleaseChannelConfig
+			want     string
+		}{
+			{
+				name: "multiple path targets",
+				targets: map[string]config.Target{
+					"api": {Type: config.TargetTypePath, Path: "api", TagPrefix: "api-v"},
+					"web": {Type: config.TargetTypePath, Path: "web", TagPrefix: "web-v"},
+				},
+				channels: map[string]config.ReleaseChannelConfig{
+					"beta": {Branch: "beta", Prerelease: "beta", ChangelogFile: "CHANGELOG.beta.md"},
+				},
+				want: "invalid config: release.channels.beta.changelog_file is only supported with a single target",
+			},
+			{
+				name: "path and derived target in deterministic channel order",
+				targets: map[string]config.Target{
+					"api":     {Type: config.TargetTypePath, Path: "api", TagPrefix: "api-v"},
+					"release": {Type: config.TargetTypeDerived, Includes: []string{"api"}, TagPrefix: "v"},
+				},
+				channels: map[string]config.ReleaseChannelConfig{
+					"rc":    {Branch: "rc", Prerelease: "rc", ChangelogFile: "CHANGELOG.rc.md"},
+					"alpha": {Branch: "alpha", Prerelease: "alpha", ChangelogFile: "CHANGELOG.alpha.md"},
+				},
+				want: "invalid config: release.channels.alpha.changelog_file is only supported with a single target",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a multi-target config that sets release.channels.<name>.changelog_file
+				cfg := config.Default()
+				cfg.Targets = tc.targets
+				cfg.Release.Channels = tc.channels
+
+				// when: validating
+				err := cfg.Validate()
+
+				// then: validation rejects the multi-target channel changelog_file setting
+				testastic.Error(t, err)
+				testastic.ErrorIs(t, err, config.ErrInvalidConfig)
+				testastic.Equal(t, tc.want, err.Error())
+			})
+		}
+	})
+
 	t.Run("duplicate target tag prefix fails", func(t *testing.T) {
 		t.Parallel()
 

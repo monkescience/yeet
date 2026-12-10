@@ -83,6 +83,11 @@ func (c *Config) validateReleaseAndTargets() error {
 		return err
 	}
 
+	err = validateReleaseChannelTargetCompatibility(c.Release.Channels, len(resolvedTargets))
+	if err != nil {
+		return err
+	}
+
 	err = validateReleaseGroups(c.Release, resolvedTargets)
 	if err != nil {
 		return err
@@ -569,6 +574,26 @@ func validateReleaseChannelChangelogFile(channelName, changelogFile string) erro
 		return Invalidf("release.channels.%s.changelog_file %v", channelName,
 			err,
 		)
+	}
+
+	return nil
+}
+
+func validateReleaseChannelTargetCompatibility(
+	channels map[string]ReleaseChannelConfig,
+	targetCount int,
+) error {
+	if targetCount <= 1 {
+		return nil
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(channels)) {
+		if strings.TrimSpace(channels[name].ChangelogFile) != "" {
+			return Invalidf(
+				"release.channels.%s.changelog_file is only supported with a single target",
+				strings.TrimSpace(name),
+			)
+		}
 	}
 
 	return nil

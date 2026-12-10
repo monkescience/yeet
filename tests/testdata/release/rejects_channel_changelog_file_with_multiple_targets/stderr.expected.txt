@@ -1,0 +1,1 @@
+ERROR invalid configuration: release.channels.beta.changelog_file is only supported with a single target path={{anyString}}

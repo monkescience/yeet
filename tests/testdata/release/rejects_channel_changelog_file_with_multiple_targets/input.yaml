@@ -1,0 +1,22 @@
+provider: github
+branch: main
+release:
+  channels:
+    beta:
+      branch: beta
+      prerelease: beta
+      changelog_file: CHANGELOG.beta.md
+repository:
+  github:
+    host: github.com
+    owner: testorg
+    repo: testrepo
+targets:
+  api:
+    type: path
+    path: api
+    tag_prefix: api-v
+  web:
+    type: path
+    path: web
+    tag_prefix: web-v
