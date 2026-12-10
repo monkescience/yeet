@@ -230,6 +230,30 @@ func TestReleaseConfigValidation(t *testing.T) {
 		)
 	})
 
+	t.Run("rejects multi-document YAML config", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a config file containing a second YAML document after ---
+		configPath := absoluteTestFile(
+			t,
+			"testdata/release/rejects_multi_document_yaml/input.yaml",
+		)
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunEnv("GITHUB_REF_NAME=main"),
+		)
+
+		// then: yeet exits 1 and reports that only a single YAML document is allowed
+		testastic.Equal(t, 1, result.ExitCode)
+		testastic.AssertFile(
+			t,
+			"testdata/release/rejects_multi_document_yaml/stderr.expected.txt",
+			result.Stderr,
+		)
+	})
+
 	t.Run("rejects invalid release channel prerelease identifier", func(t *testing.T) {
 		t.Parallel()
 

@@ -110,6 +110,76 @@ func TestParse(t *testing.T) {
 		testastic.ErrorContains(t, err, "auto_merge_force")
 	})
 
+	t.Run("rejects multi-document yaml streams", func(t *testing.T) {
+		t.Parallel()
+
+		base := "targets:\n  app:\n    type: path\n    path: .\n    tag_prefix: v\n"
+
+		tests := []struct {
+			name  string
+			input string
+		}{
+			{
+				name:  "second document with unknown fields",
+				input: base + "---\nbogus_field: true\n",
+			},
+			{
+				name:  "trailing document separator",
+				input: base + "---\n",
+			},
+			{
+				name:  "invalid yaml in second document",
+				input: base + "---\n: [unclosed\n",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a config containing more than one YAML document
+				data := []byte(tc.input)
+
+				// when: parsing the config
+				_, err := parse(data)
+
+				// then: multi-document YAML is rejected explicitly
+				testastic.Error(t, err)
+				testastic.ErrorIs(t, err, ErrInvalidConfig)
+				testastic.ErrorContains(t, err, "single YAML document")
+			})
+		}
+	})
+
+	t.Run("accepts single document with explicit markers", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a single YAML document with leading --- and trailing ... markers
+		data := []byte("---\ntargets:\n  app:\n    type: path\n    path: .\n    tag_prefix: v\n...\n# trailing comment\n")
+
+		// when: parsing the config
+		cfg, err := parse(data)
+
+		// then: it parses cleanly
+		testastic.NoError(t, err)
+		testastic.Equal(t, "main", cfg.Branch)
+	})
+
+	t.Run("empty file preserves schema diagnostic", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an empty YAML config with only comments
+		data := []byte("# empty config\n")
+
+		// when: parsing the config
+		_, err := parse(data)
+
+		// then: schema validation reports the missing config body
+		testastic.Error(t, err)
+		testastic.ErrorIs(t, err, ErrInvalidConfig)
+		testastic.Equal(t, "invalid config: config does not match the config schema", err.Error())
+	})
+
 	t.Run("valid full config", func(t *testing.T) {
 		t.Parallel()
 

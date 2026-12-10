@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"time"
@@ -327,9 +328,9 @@ func loadFile(ctx context.Context, path string, logLoad bool) (*Config, error) {
 func parse(data []byte) (*Config, error) {
 	var doc yaml.Node
 
-	err := yaml.Unmarshal(data, &doc)
+	err := decodeSingleYAMLDocument(data, &doc)
 	if err != nil {
-		return nil, InvalidWithCausef(err, "%s", describeDecodeFailure(err))
+		return nil, err
 	}
 
 	var instance any
@@ -380,4 +381,34 @@ func parse(data []byte) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func decodeSingleYAMLDocument(data []byte, target any) error {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+
+	err := decoder.Decode(target)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+
+	if err != nil {
+		return InvalidWithCausef(err, "%s", describeDecodeFailure(err))
+	}
+
+	var extra any
+
+	extraErr := decoder.Decode(&extra)
+	if errors.Is(extraErr, io.EOF) {
+		return nil
+	}
+
+	if extraErr != nil {
+		return InvalidWithCausef(
+			extraErr,
+			"config must contain a single YAML document: %s",
+			describeDecodeFailure(extraErr),
+		)
+	}
+
+	return Invalidf("config must contain a single YAML document")
 }
