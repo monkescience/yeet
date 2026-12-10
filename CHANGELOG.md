@@ -1,5 +1,34 @@
 # Changelog
 
+## [v0.18.6](https://github.com/monkescience/yeet/compare/v0.18.5...v0.18.6) (2026-12-10)
+
+### Bug Fixes
+
+- **deps:** update golang.org/x/net to v0.64.0 ([70d9f85](https://github.com/monkescience/yeet/commit/70d9f85d2b7e7df8a9ea2d1c846fb0bb07943235))
+- **deps:** update go toolchain to 1.27.5 ([ce78b88](https://github.com/monkescience/yeet/commit/ce78b888f12af4468dcc11a5fe6be483a02eb8a2))
+- **deps:** update module charm.land/glamour/v2 to v2.1.0 (#403) ([2889a44](https://github.com/monkescience/yeet/commit/2889a447d85516b978327a35a941f07d1be2e033))
+- **deps:** update module gitlab.com/gitlab-org/api/client-go/v3 to v3.61.1 (#404) ([e658ee7](https://github.com/monkescience/yeet/commit/e658ee7d19e0722cd0e5952b3e685d58ace5180b))
+- **deps:** update module github.com/go-git/go-git/v6 to v6.0.0-beta.2 (#402) ([e6803ea](https://github.com/monkescience/yeet/commit/e6803ea79ce8c897e028166540ef2acc6da01303))
+- **release:** account for untagged merged release PRs in dry run ([8c78f85](https://github.com/monkescience/yeet/commit/8c78f8539da355847beb47d09db4cd2c03e24141))
+- **release:** guard combined mode against open independent PRs ([ea7dd77](https://github.com/monkescience/yeet/commit/ea7dd779f422bde5255733eef14585be64c2b771))
+- **release:** reject updating pull requests that are no longer open ([d9473d7](https://github.com/monkescience/yeet/commit/d9473d70b8772d604b41f6bf6f6d9eba65458b7b))
+- **release:** retry reviewer requests when adopting unlabeled PRs ([990d1e3](https://github.com/monkescience/yeet/commit/990d1e35028cc0d778ad24f04d373fb0db94de4f))
+- **provider:** apply global and system git insteadOf rewrite rules ([4f29878](https://github.com/monkescience/yeet/commit/4f2987820052d712151c6c00d18f7311ab858a75))
+- **provider:** parse legacy, default-repo, and SSH Azure remote URLs ([30749f4](https://github.com/monkescience/yeet/commit/30749f40402f2f39b53b078a16ec140db0bd332d))
+- **provider:** verify existing GitLab tag commit before creating release ([f48a9de](https://github.com/monkescience/yeet/commit/f48a9de08de1f31b3f5f7955113bb831cba7642b))
+- **provider:** enforce explicit merge method squash rules on GitLab ([7f4903b](https://github.com/monkescience/yeet/commit/7f4903b783566e999d11c44e2e591881e0a715c4))
+- **provider:** skip tags without commits when listing tag refs ([4b1b3fd](https://github.com/monkescience/yeet/commit/4b1b3fd081df3ab16798ddf34c6cf9babaa3d940))
+- **provider:** escape GitHub tag, branch, and reviewer URL paths ([e239392](https://github.com/monkescience/yeet/commit/e2393923ece2448c9765101c6aace0c6708ea3ce))
+- **provider:** treat concurrent label creation conflicts as success ([886b711](https://github.com/monkescience/yeet/commit/886b71181ccbe5a06a65c71bd06bd3a0ff114756))
+- **provider:** fall back to GitHub blobs API for files over 1 MB ([8d80ab1](https://github.com/monkescience/yeet/commit/8d80ab1fb43277f549dfaf6082535f232e7a00da))
+- **config:** reject dot and double-dot release label names ([ea06abc](https://github.com/monkescience/yeet/commit/ea06abc6e9ddca8eefd421d7f6628ffac0432e2a))
+- **config:** reject channel changelog_file with multiple targets ([a2f743e](https://github.com/monkescience/yeet/commit/a2f743e64b50eb6770645d2d331487c2b85f861a))
+- **config:** reject multi-document YAML config files ([35861d5](https://github.com/monkescience/yeet/commit/35861d5beca6229eb161afccac6927c735141571))
+- **config:** reject overlapping channel prerelease namespaces ([b005350](https://github.com/monkescience/yeet/commit/b0053509df5705d55fa1bed08c0b2f1a709e6572))
+- **config:** explain non-string YAML map keys in config errors ([34f8690](https://github.com/monkescience/yeet/commit/34f869056b7ea4600d2b21dcab19316e49641e99))
+- **deps:** update module github.com/charmbracelet/x/ansi to v0.12.0 (#395) ([4b9d161](https://github.com/monkescience/yeet/commit/4b9d161d49c336dc49cdb0662dcbca5aba021745))
+- **deps:** update module gitlab.com/gitlab-org/api/client-go/v3 to v3.57.0 (#396) ([7de404d](https://github.com/monkescience/yeet/commit/7de404dd609ac6ae5a5357bce5314bc362ab2297))
+
 ## [v0.18.5](https://github.com/monkescience/yeet/compare/v0.18.4...v0.18.5) (2026-12-03)
 
 ### Bug Fixes
