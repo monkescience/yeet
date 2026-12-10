@@ -12,6 +12,10 @@ import (
 
 func (g *GitHub) ListTagRefs(ctx context.Context) ([]forge.TagRef, error) {
 	refs, err := foldTagRefs(ctx, g.tagPages, func(tag *github.RepositoryTag) (string, string, bool) {
+		if tag == nil || tag.GetCommit() == nil {
+			return "", "", false
+		}
+
 		return tag.GetName(), tag.GetCommit().GetSHA(), true
 	})
 	if err != nil {

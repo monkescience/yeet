@@ -1730,3 +1730,36 @@ func TestGitLabUpdateFiles(t *testing.T) {
 	// then: the branch, start branch, message, force flag, and file actions match the recorded contract
 	testastic.NoError(t, err)
 }
+
+func TestGitLabListTagRefsSkipsNullCommitTags(t *testing.T) {
+	t.Parallel()
+
+	const secondSHA = "0123456789abcdef0123456789abcdef01234567"
+
+	// given: GitLab tag list containing a non-commit tag with commit: null alongside version tags
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/repository/tags" {
+			writeJSON(t, w, []map[string]any{
+				{"name": "v1.0.0", "commit": map[string]any{"id": providerContractHeadSHA}},
+				{"name": "gpg-pub", "commit": nil},
+				{"name": "v1.1.0", "commit": map[string]any{"id": secondSHA}},
+			})
+
+			return
+		}
+
+		fatalUnexpectedProviderRequest(t, "GitLab", r)
+	}))
+
+	p := newGitLabContractProvider(t, server)
+
+	// when: listing tag references
+	refs, err := p.ListTagRefs(t.Context())
+
+	// then: non-commit tags are skipped and commit tags are returned
+	testastic.NoError(t, err)
+	testastic.SliceEqual(t, []forge.TagRef{
+		{Name: "v1.0.0", CommitSHA: providerContractHeadSHA},
+		{Name: "v1.1.0", CommitSHA: secondSHA},
+	}, refs)
+}

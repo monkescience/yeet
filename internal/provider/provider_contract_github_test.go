@@ -1959,3 +1959,32 @@ func TestGitHubPathEscaping(t *testing.T) {
 		})
 	}
 }
+
+func TestGitHubListTagRefsSkipsNullCommitTags(t *testing.T) {
+	t.Parallel()
+
+	// given: GitHub tag list containing a tag without a commit alongside version tags
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/tags" {
+			writeJSON(t, w, []map[string]any{
+				{"name": "v1.0.0", "commit": map[string]any{"sha": providerContractHeadSHA}},
+				{"name": "blob-tag", "commit": nil},
+			})
+
+			return
+		}
+
+		fatalUnexpectedProviderRequest(t, "GitHub", r)
+	}))
+
+	p := newGitHubContractProvider(t, server)
+
+	// when: listing tag references
+	refs, err := p.ListTagRefs(t.Context())
+
+	// then: non-commit tags are skipped and commit tags are returned
+	testastic.NoError(t, err)
+	testastic.SliceEqual(t, []forge.TagRef{
+		{Name: "v1.0.0", CommitSHA: providerContractHeadSHA},
+	}, refs)
+}

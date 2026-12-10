@@ -14,8 +14,8 @@ import (
 
 func (g *GitLab) ListTagRefs(ctx context.Context) ([]forge.TagRef, error) {
 	refs, err := foldTagRefs(ctx, g.tagPages, func(tag *gitlab.Tag) (string, string, bool) {
-		if tag.Commit == nil {
-			return tag.Name, "", true
+		if tag == nil || tag.Commit == nil {
+			return "", "", false
 		}
 
 		return tag.Name, tag.Commit.ID, true
