@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 const (
 	azureDevOpsSSHHost          = "ssh.dev.azure.com"
+	azureDevOpsLegacySSHHost    = "vs-ssh.visualstudio.com"
 	azureDevOpsLegacyHostSuffix = ".visualstudio.com"
 )
 
@@ -128,12 +130,17 @@ func parseAzureDevOpsRemote(remoteURL string) (*repositoryDescriptor, error) {
 
 func parseAzureDevOpsHTTPRemote(remoteURL string) (*repositoryDescriptor, error) {
 	parsedURL, err := url.Parse(remoteURL)
-	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
+	if err != nil || parsedURL.Host == "" {
+		return nil, ErrUnknownRemote
+	}
+
+	scheme := strings.ToLower(parsedURL.Scheme)
+	if scheme != "http" && scheme != "https" {
 		return nil, ErrUnknownRemote
 	}
 
 	host := strings.ToLower(parsedURL.Host)
-	if !isAzureDevOpsHost(host) {
+	if !isAzureDevOpsHost(host) || isAzureDevOpsSSHHost(host) {
 		return nil, ErrUnknownRemote
 	}
 
@@ -152,14 +159,21 @@ func parseAzureDevOpsHTTPRemote(remoteURL string) (*repositoryDescriptor, error)
 }
 
 func azureDevOpsDescriptorFromCloudSegments(host string, segments []string) (*repositoryDescriptor, error) {
-	gitIdx := indexOf(segments, "_git")
-	if gitIdx < 2 || gitIdx != len(segments)-2 {
+	gitIdx := slices.Index(segments, "_git")
+	if gitIdx < 1 || gitIdx != len(segments)-2 {
 		return nil, ErrUnknownRemote
 	}
 
 	repo := strings.TrimSpace(segments[gitIdx+1])
-	project := strings.TrimSpace(segments[gitIdx-1])
-	org := strings.TrimSpace(strings.Join(segments[:gitIdx-1], "/"))
+
+	var org, project string
+	if gitIdx == 1 {
+		org = strings.TrimSpace(segments[0])
+		project = repo
+	} else {
+		org = strings.TrimSpace(strings.Join(segments[:gitIdx-1], "/"))
+		project = strings.TrimSpace(segments[gitIdx-1])
+	}
 
 	if org == "" || project == "" || repo == "" {
 		return nil, ErrUnknownRemote
@@ -180,13 +194,21 @@ func azureDevOpsDescriptorFromLegacySegments(host string, segments []string) (*r
 		return nil, ErrUnknownRemote
 	}
 
-	gitIdx := indexOf(segments, "_git")
-	if gitIdx != 1 || gitIdx != len(segments)-2 {
+	if len(segments) > 0 && strings.EqualFold(segments[0], "DefaultCollection") {
+		segments = segments[1:]
+	}
+
+	gitIdx := slices.Index(segments, "_git")
+	if (gitIdx != 0 && gitIdx != 1) || gitIdx != len(segments)-2 {
 		return nil, ErrUnknownRemote
 	}
 
-	project := strings.TrimSpace(segments[0])
 	repo := strings.TrimSpace(segments[gitIdx+1])
+
+	project := repo
+	if gitIdx == 1 {
+		project = strings.TrimSpace(segments[0])
+	}
 
 	if project == "" || repo == "" {
 		return nil, ErrUnknownRemote
@@ -210,18 +232,19 @@ func azureDevOpsAPIHost(host string) string {
 	return host
 }
 
+type azureDevOpsSSHRemote struct {
+	host     string
+	rawPath  string
+	unescape bool
+}
+
 func parseAzureDevOpsSSHRemote(remoteURL string) (*repositoryDescriptor, error) {
-	matches := scpLikeRemotePattern.FindStringSubmatch(remoteURL)
-	if matches == nil {
+	source, ok := azureDevOpsSSHSource(remoteURL)
+	if !ok || !isAzureDevOpsSSHHost(source.host) {
 		return nil, ErrUnknownRemote
 	}
 
-	host := strings.ToLower(matches[1])
-	if host != azureDevOpsSSHHost {
-		return nil, ErrUnknownRemote
-	}
-
-	path := normalizeRemotePath(matches[2])
+	path := normalizeRemotePath(source.rawPath)
 	segments := strings.Split(path, "/")
 
 	const azureDevOpsSSHSegments = 4
@@ -232,6 +255,12 @@ func parseAzureDevOpsSSHRemote(remoteURL string) (*repositoryDescriptor, error) 
 	decoded := make([]string, 0, len(segments)-1)
 
 	for _, segment := range segments[1:] {
+		if !source.unescape {
+			decoded = append(decoded, strings.TrimSpace(segment))
+
+			continue
+		}
+
 		value, err := url.PathUnescape(segment)
 		if err != nil {
 			return nil, ErrUnknownRemote
@@ -255,12 +284,31 @@ func parseAzureDevOpsSSHRemote(remoteURL string) (*repositoryDescriptor, error) 
 	}, nil
 }
 
-func indexOf(haystack []string, needle string) int {
-	for i, s := range haystack {
-		if s == needle {
-			return i
+func azureDevOpsSSHSource(remoteURL string) (azureDevOpsSSHRemote, bool) {
+	if strings.Contains(remoteURL, "://") {
+		parsedURL, err := url.Parse(remoteURL)
+		if err != nil || !strings.EqualFold(parsedURL.Scheme, "ssh") || parsedURL.Host == "" {
+			return azureDevOpsSSHRemote{}, false
 		}
+
+		return azureDevOpsSSHRemote{
+			host:    strings.ToLower(parsedURL.Hostname()),
+			rawPath: parsedURL.Path,
+		}, true
 	}
 
-	return -1
+	matches := scpLikeRemotePattern.FindStringSubmatch(remoteURL)
+	if matches == nil {
+		return azureDevOpsSSHRemote{}, false
+	}
+
+	return azureDevOpsSSHRemote{
+		host:     strings.ToLower(matches[1]),
+		rawPath:  matches[2],
+		unescape: true,
+	}, true
+}
+
+func isAzureDevOpsSSHHost(host string) bool {
+	return host == azureDevOpsSSHHost || host == azureDevOpsLegacySSHHost
 }

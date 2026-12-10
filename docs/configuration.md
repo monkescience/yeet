@@ -114,7 +114,7 @@ The UTC default follows the calver convention and gives local previews and CI th
 
 ## Self-hosted providers
 
-yeet detects `github.com`, `gitlab.com`, and `dev.azure.com` from the `origin` remote.
+yeet detects `github.com`, `gitlab.com`, and Azure DevOps (`dev.azure.com`, `ssh.dev.azure.com`, `*.visualstudio.com`, and `vs-ssh.visualstudio.com`, including default-repo paths) from the `origin` remote.
 For any other host, set `provider`:
 
 ```yaml

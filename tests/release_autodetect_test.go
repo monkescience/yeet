@@ -283,4 +283,61 @@ func TestReleaseAutoDetect(t *testing.T) {
 			result.Stdout,
 		)
 	})
+
+	t.Run("azuredevops legacy DefaultCollection and ssh:// URLs auto-detect coordinates", func(t *testing.T) {
+		t.Parallel()
+
+		cases := []struct {
+			name      string
+			remoteURL string
+		}{
+			{
+				name:      "legacy DefaultCollection https",
+				remoteURL: "https://contoso.visualstudio.com/DefaultCollection/platform/_git/yeet",
+			},
+			{
+				name:      "cloud ssh URL with explicit port",
+				remoteURL: "ssh://git@ssh.dev.azure.com:22/v3/contoso/platform/yeet",
+			},
+			{
+				name:      "legacy visualstudio scp ssh",
+				remoteURL: "contoso@vs-ssh.visualstudio.com:v3/contoso/platform/yeet",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a git repo whose origin uses one of the newly recognized Azure DevOps formats
+				repoDir, shas := fixture.WriteRepoWithHistory(t, tc.remoteURL, "main", autodetectHistory)
+
+				server := fakeprovider.NewAzure(t, fakeprovider.AzureOptions{
+					Organization:  "contoso",
+					Project:       "platform",
+					Repo:          "yeet",
+					LatestTag:     "v1.0.0",
+					BoundarySHA:   shas[0],
+					BranchHeadSHA: shas[1],
+				})
+
+				configPath := fixture.WriteConfig(t, fixture.ConfigOptions{Branch: "main"})
+
+				// when: running `yeet release --dry-run` from inside that repo
+				result := binary.RunWithOptions(t,
+					[]string{"release", "--dry-run", "--config", configPath},
+					testastic.WithRunWorkDir(repoDir),
+					testastic.WithRunEnv(fixture.AzureEnv(server, "main")...),
+				)
+
+				// then: auto-detection resolves the same org/project/repo and succeeds
+				testastic.Equal(t, 0, result.ExitCode)
+				testastic.AssertFile(
+					t,
+					"testdata/release/azuredevops_visualstudio/stdout.expected.txt",
+					result.Stdout,
+				)
+			})
+		}
+	})
 }

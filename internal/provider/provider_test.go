@@ -276,6 +276,93 @@ func TestParseRemote(t *testing.T) {
 		testastic.Equal(t, "yeet", info.Repo)
 	})
 
+	t.Run("azure devops additional cloud, legacy, and ssh forms", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name        string
+			url         string
+			wantOrg     string
+			wantProject string
+			wantRepo    string
+		}{
+			{
+				name:        "cloud default repo omitting project",
+				url:         "https://dev.azure.com/contoso/_git/platform",
+				wantOrg:     "contoso",
+				wantProject: "platform",
+				wantRepo:    "platform",
+			},
+			{
+				name:        "legacy DefaultCollection project path",
+				url:         "https://contoso.visualstudio.com/DefaultCollection/platform/_git/yeet",
+				wantOrg:     "contoso",
+				wantProject: "platform",
+				wantRepo:    "yeet",
+			},
+			{
+				name:        "legacy default repo without DefaultCollection",
+				url:         "https://contoso.visualstudio.com/_git/platform",
+				wantOrg:     "contoso",
+				wantProject: "platform",
+				wantRepo:    "platform",
+			},
+			{
+				name:        "legacy default repo with DefaultCollection",
+				url:         "https://contoso.visualstudio.com/DefaultCollection/_git/platform",
+				wantOrg:     "contoso",
+				wantProject: "platform",
+				wantRepo:    "platform",
+			},
+			{
+				name:        "legacy visualstudio scp ssh",
+				url:         "contoso@vs-ssh.visualstudio.com:v3/contoso/platform/yeet",
+				wantOrg:     "contoso",
+				wantProject: "platform",
+				wantRepo:    "yeet",
+			},
+			{
+				name:        "cloud ssh url",
+				url:         "ssh://git@ssh.dev.azure.com/v3/contoso/platform/yeet",
+				wantOrg:     "contoso",
+				wantProject: "platform",
+				wantRepo:    "yeet",
+			},
+			{
+				name:        "cloud ssh url with explicit port and encoded space",
+				url:         "ssh://git@ssh.dev.azure.com:22/v3/contoso/My%20Project/yeet%251",
+				wantOrg:     "contoso",
+				wantProject: "My Project",
+				wantRepo:    "yeet%1",
+			},
+			{
+				name:        "legacy visualstudio ssh url with explicit port",
+				url:         "ssh://contoso@vs-ssh.visualstudio.com:22/v3/contoso/platform/yeet",
+				wantOrg:     "contoso",
+				wantProject: "platform",
+				wantRepo:    "yeet",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a supported Azure DevOps remote format
+
+				// when: parsing the remote
+				info, err := provider.ParseRemoteForTest(tc.url)
+
+				// then: normalized coordinates are extracted under dev.azure.com
+				testastic.NoError(t, err)
+				testastic.Equal(t, "dev.azure.com", info.Host)
+				testastic.Equal(t, tc.wantOrg, info.Organization)
+				testastic.Equal(t, tc.wantProject, info.Project)
+				testastic.Equal(t, tc.wantRepo, info.Repo)
+			})
+		}
+	})
+
 	t.Run("invalid url", func(t *testing.T) {
 		t.Parallel()
 

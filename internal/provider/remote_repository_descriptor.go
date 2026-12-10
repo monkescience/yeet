@@ -65,7 +65,8 @@ func applyRepositoryProviderDefaults(repository *repositoryDescriptor) {
 func unsupportedAutoProviderError(host string, err error) error {
 	return fmt.Errorf(
 		"resolve repository provider for host %q: %w. "+
-			"Auto-detection only supports github.com, gitlab.com, and dev.azure.com. "+
+			"Auto-detection only supports github.com, gitlab.com, and Azure DevOps "+
+			"(dev.azure.com, ssh.dev.azure.com, *.visualstudio.com, vs-ssh.visualstudio.com). "+
 			"Set provider, [repository], or pass explicit flags for custom domains",
 		host,
 		err,

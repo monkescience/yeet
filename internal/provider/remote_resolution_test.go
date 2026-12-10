@@ -157,7 +157,8 @@ func TestResolveRepository(t *testing.T) {
 			t,
 			"resolve repository provider for host \"code.company.com\": unsupported remote host: "+
 				"code.company.com. Auto-detection only supports github.com, gitlab.com, and "+
-				"dev.azure.com. Set provider, [repository], or pass explicit flags for custom domains",
+				"Azure DevOps (dev.azure.com, ssh.dev.azure.com, *.visualstudio.com, "+
+				"vs-ssh.visualstudio.com). Set provider, [repository], or pass explicit flags for custom domains",
 			err.Error(),
 		)
 	})
@@ -185,7 +186,8 @@ func TestResolveRepository(t *testing.T) {
 			t,
 			"resolve repository provider for host \"github.company.com\": unsupported remote host: "+
 				"github.company.com. Auto-detection only supports github.com, gitlab.com, and "+
-				"dev.azure.com. Set provider, [repository], or pass explicit flags for custom domains",
+				"Azure DevOps (dev.azure.com, ssh.dev.azure.com, *.visualstudio.com, "+
+				"vs-ssh.visualstudio.com). Set provider, [repository], or pass explicit flags for custom domains",
 			err.Error(),
 		)
 	})
