@@ -23,6 +23,13 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
+	err = isolateGitConfigEnv()
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+
+		os.Exit(1)
+	}
+
 	if testing.Short() {
 		os.Exit(0)
 	}
@@ -53,6 +60,25 @@ func clearInheritedBranchEnv() error {
 		if err != nil {
 			return fmt.Errorf("unset inherited branch environment %s: %w", envName, err)
 		}
+	}
+
+	return nil
+}
+
+func isolateGitConfigEnv() error {
+	for envName, envValue := range map[string]string{
+		"GIT_CONFIG_GLOBAL":   "",
+		"GIT_CONFIG_NOSYSTEM": "1",
+	} {
+		err := os.Setenv(envName, envValue)
+		if err != nil {
+			return fmt.Errorf("isolate git config environment %s: %w", envName, err)
+		}
+	}
+
+	err := os.Unsetenv("GIT_CONFIG_COUNT")
+	if err != nil {
+		return fmt.Errorf("clear inherited git config environment GIT_CONFIG_COUNT: %w", err)
 	}
 
 	return nil

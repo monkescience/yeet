@@ -1,6 +1,8 @@
 package integration_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/monkescience/testastic"
@@ -117,6 +119,156 @@ func TestReleaseAutoDetect(t *testing.T) {
 			"testdata/release/github_https/stdout.expected.txt",
 			result.Stdout,
 		)
+	})
+
+	t.Run("github global insteadOf remote rewrite auto-detects owner/repo", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a git repo using a shorthand origin URL and a global gitconfig rewriting gh:
+		repoDir, shas := fixture.WriteRepoWithHistory(t, "gh:acme/repo.git", "main", autodetectHistory)
+
+		globalConfig := filepath.Join(t.TempDir(), "gitconfig")
+		err := os.WriteFile(globalConfig, []byte("[url \"git@github.com:\"]\n\tinsteadOf = gh:\n"), 0o600)
+		testastic.NoError(t, err)
+
+		server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+			Owner:         "acme",
+			Repo:          "repo",
+			LatestTag:     "v1.0.0",
+			BoundarySHA:   shas[0],
+			BranchHeadSHA: shas[1],
+		})
+
+		configPath := fixture.WriteConfig(t, fixture.ConfigOptions{Branch: "main"})
+
+		// when: running with GIT_CONFIG_GLOBAL pointing to the global rewrite config
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunWorkDir(repoDir),
+			testastic.WithRunEnv(
+				"GITHUB_TOKEN=test-token",
+				"GITHUB_URL="+server.URL+"/api/v3/",
+				"GITHUB_REF_NAME=",
+				"CI_COMMIT_BRANCH=",
+				"BRANCH_NAME=",
+				"GIT_CONFIG_GLOBAL="+globalConfig,
+			),
+		)
+
+		// then: yeet applies the global insteadOf rewrite rule and detects acme/repo
+		testastic.Equal(t, 0, result.ExitCode)
+		testastic.AssertFile(
+			t,
+			"testdata/release/github_https/stdout.expected.txt",
+			result.Stdout,
+		)
+	})
+
+	t.Run("github insteadOf rewrites from git config sources auto-detect owner/repo", func(t *testing.T) {
+		t.Parallel()
+
+		rewriteConfig := "[url \"git@github.com:\"]\n\tinsteadOf = gh:\n"
+
+		testCases := []struct {
+			name  string
+			setup func(t *testing.T, repoDir string) []string
+		}{
+			{
+				name: "relative GIT_CONFIG_GLOBAL with includeIf gitdir relative to the config file",
+				setup: func(t *testing.T, repoDir string) []string {
+					t.Helper()
+
+					writeGitConfigFile(t, filepath.Join(repoDir, "rewrite.gitconfig"), rewriteConfig)
+					writeGitConfigFile(t, filepath.Join(repoDir, "global.gitconfig"),
+						"[includeIf \"gitdir:./\"]\n\tpath = rewrite.gitconfig\n"+
+							"[includeIf \"gitdir:./missing/\"]\n\tpath = missing.gitconfig\n")
+
+					return []string{"GIT_CONFIG_GLOBAL=global.gitconfig"}
+				},
+			},
+			{
+				name: "global include.path and case-insensitive includeIf under the home directory",
+				setup: func(t *testing.T, repoDir string) []string {
+					t.Helper()
+
+					homeDir := filepath.Dir(repoDir)
+					globalConfig := filepath.Join(t.TempDir(), "gitconfig")
+
+					writeGitConfigFile(t, filepath.Join(homeDir, "rewrite.gitconfig"), rewriteConfig)
+					writeGitConfigFile(t, globalConfig,
+						"[include]\n\tpath = ~/missing.gitconfig\n"+
+							"[includeIf \"gitdir/i:~/\"]\n\tpath = ~/rewrite.gitconfig\n")
+
+					return []string{"HOME=" + homeDir, "USERPROFILE=" + homeDir, "GIT_CONFIG_GLOBAL=" + globalConfig}
+				},
+			},
+			{
+				name: "system git config starting with a UTF-8 byte order mark",
+				setup: func(t *testing.T, _ string) []string {
+					t.Helper()
+
+					systemConfig := filepath.Join(t.TempDir(), "gitconfig")
+					writeGitConfigFile(t, systemConfig, "\xef\xbb\xbf"+rewriteConfig)
+
+					return []string{"GIT_CONFIG_NOSYSTEM=0", "GIT_CONFIG_SYSTEM=" + systemConfig}
+				},
+			},
+			{
+				name: "GIT_CONFIG_COUNT environment rules",
+				setup: func(t *testing.T, _ string) []string {
+					t.Helper()
+
+					return []string{
+						"GIT_CONFIG_COUNT=2",
+						"GIT_CONFIG_KEY_0=core.editor",
+						"GIT_CONFIG_VALUE_0=vi",
+						"GIT_CONFIG_KEY_1=url.git@github.com:.insteadOf",
+						"GIT_CONFIG_VALUE_1=gh:",
+					}
+				},
+			},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a git repo using a shorthand origin URL and a gh: rewrite from one git config source
+				repoDir, shas := fixture.WriteRepoWithHistory(t, "gh:acme/repo.git", "main", autodetectHistory)
+				gitConfigEnv := tc.setup(t, repoDir)
+
+				server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+					Owner:         "acme",
+					Repo:          "repo",
+					LatestTag:     "v1.0.0",
+					BoundarySHA:   shas[0],
+					BranchHeadSHA: shas[1],
+				})
+
+				configPath := fixture.WriteConfig(t, fixture.ConfigOptions{Branch: "main"})
+
+				// when: running a dry-run release with that git config source in effect
+				result := binary.RunWithOptions(t,
+					[]string{"release", "--dry-run", "--config", configPath},
+					testastic.WithRunWorkDir(repoDir),
+					testastic.WithRunEnv(append([]string{
+						"GITHUB_TOKEN=test-token",
+						"GITHUB_URL=" + server.URL + "/api/v3/",
+						"GITHUB_REF_NAME=",
+						"CI_COMMIT_BRANCH=",
+						"BRANCH_NAME=",
+					}, gitConfigEnv...)...),
+				)
+
+				// then: yeet applies the rewrite and detects acme/repo
+				testastic.Equal(t, 0, result.ExitCode)
+				testastic.AssertFile(
+					t,
+					"testdata/release/github_https/stdout.expected.txt",
+					result.Stdout,
+				)
+			})
+		}
 	})
 
 	t.Run("gitlab nested-group remote auto-detects full project path", func(t *testing.T) {
@@ -340,4 +492,11 @@ func TestReleaseAutoDetect(t *testing.T) {
 			})
 		}
 	})
+}
+
+func writeGitConfigFile(t *testing.T, path, content string) {
+	t.Helper()
+
+	err := os.WriteFile(path, []byte(content), 0o600)
+	testastic.NoError(t, err)
 }

@@ -115,6 +115,7 @@ The UTC default follows the calver convention and gives local previews and CI th
 ## Self-hosted providers
 
 yeet detects `github.com`, `gitlab.com`, and Azure DevOps (`dev.azure.com`, `ssh.dev.azure.com`, `*.visualstudio.com`, and `vs-ssh.visualstudio.com`, including default-repo paths) from the `origin` remote.
+Git `url.<base>.insteadOf` rewrites from system (`/etc/gitconfig` or `GIT_CONFIG_SYSTEM`), global, local, `include`/`includeIf` (`gitdir:` and `gitdir/i:`), and `GIT_CONFIG_COUNT` environment config are applied before host detection.
 For any other host, set `provider`:
 
 ```yaml
