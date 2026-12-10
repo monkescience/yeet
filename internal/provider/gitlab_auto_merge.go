@@ -199,18 +199,6 @@ func gitLabAutoMergeOptions(
 		options.Squash = nil
 	}
 
-	if requested == forge.MergeMethodMerge || requested == forge.MergeMethodRebase {
-		if project.SquashOption == gitlab.SquashOptionAlways {
-			return nil, gitLabMergeMethodBlocked(fmt.Sprintf(
-				"merge method %q conflicts with project squash_option=%s",
-				requested,
-				project.SquashOption,
-			))
-		}
-
-		options.Squash = new(false)
-	}
-
 	options.AutoMerge = new(true)
 
 	return options, nil

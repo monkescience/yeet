@@ -875,16 +875,34 @@ func gitLabAcceptMergeOptions(
 			return nil, gitLabMergeMethodIncompatible(requested, project.MergeMethod)
 		}
 
-		return options, nil
+		return gitLabNonSquashMergeOptions(options, requested, project.SquashOption)
 	case forge.MergeMethodMerge:
 		if project.MergeMethod != gitlab.NoFastForwardMerge {
 			return nil, gitLabMergeMethodIncompatible(requested, project.MergeMethod)
 		}
 
-		return options, nil
+		return gitLabNonSquashMergeOptions(options, requested, project.SquashOption)
 	default:
 		return nil, &forge.MergeMethodUnsupportedError{Method: requested}
 	}
+}
+
+func gitLabNonSquashMergeOptions(
+	options *gitlab.AcceptMergeRequestOptions,
+	requested forge.MergeMethod,
+	squashOption gitlab.SquashOptionValue,
+) (*gitlab.AcceptMergeRequestOptions, error) {
+	if squashOption == gitlab.SquashOptionAlways {
+		return nil, gitLabMergeMethodBlocked(fmt.Sprintf(
+			"merge method %q conflicts with project squash_option=%s",
+			requested,
+			squashOption,
+		))
+	}
+
+	options.Squash = new(false)
+
+	return options, nil
 }
 
 func gitLabMergeMethodIncompatible(requested forge.MergeMethod, configured gitlab.MergeMethodValue) error {

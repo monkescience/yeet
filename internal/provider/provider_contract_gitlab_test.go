@@ -1226,6 +1226,117 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 		testastic.Error(t, err)
 		testastic.ErrorIs(t, err, forge.ErrMergeBlocked)
 	})
+
+	t.Run("explicit merge and rebase disable squash on default_on projects", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name        string
+			method      forge.MergeMethod
+			mergeMethod string
+		}{
+			{name: "explicit merge", method: forge.MergeMethodMerge, mergeMethod: "merge"},
+			{name: "explicit rebase", method: forge.MergeMethodRebase, mergeMethod: "rebase_merge"},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a project with squash_option=default_on and a matching merge method
+				var acceptBody struct {
+					SHA    string `json:"sha"`
+					Squash *bool  `json:"squash"`
+				}
+
+				server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch {
+					case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/1":
+						writeJSONFixture(t, w, "contracts/gitlab/merge_methods_async_finalize/pr_opened.json")
+					case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr":
+						writeJSON(t, w, map[string]any{
+							"merge_method":  tc.mergeMethod,
+							"squash_option": "default_on",
+						})
+					case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/1/merge":
+						decodeJSONRequest(t, r, &acceptBody)
+						writeJSON(t, w, map[string]any{
+							"iid":              1,
+							"state":            "merged",
+							"merge_commit_sha": providerContractHeadSHA,
+						})
+					default:
+						fatalUnexpectedProviderRequest(t, "GitLab", r)
+					}
+				}))
+
+				p := newGitLabContractProvider(t, server)
+
+				// when: direct-merging with an explicit non-squash method
+				mergeSHA, err := p.MergeReleasePR(t.Context(), 1, forge.MergeReleasePROptions{
+					BaseBranch: providerContractBaseBranch,
+					Method:     tc.method,
+				})
+
+				// then: accept explicitly sets squash=false
+				testastic.NoError(t, err)
+				testastic.Equal(t, providerContractHeadSHA, mergeSHA)
+				testastic.DeepEqual(t, new(false), acceptBody.Squash)
+			})
+		}
+	})
+
+	t.Run("explicit merge and rebase fail when project forces squashing", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name        string
+			method      forge.MergeMethod
+			mergeMethod string
+		}{
+			{name: "explicit merge", method: forge.MergeMethodMerge, mergeMethod: "merge"},
+			{name: "explicit rebase", method: forge.MergeMethodRebase, mergeMethod: "rebase_merge"},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a GitLab project with squash_option=always
+				var acceptCalls atomic.Int32
+
+				server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch {
+					case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/1":
+						writeJSONFixture(t, w, "contracts/gitlab/merge_methods_async_finalize/pr_opened.json")
+					case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr":
+						writeJSON(t, w, map[string]any{
+							"merge_method":  tc.mergeMethod,
+							"squash_option": "always",
+						})
+					case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/1/merge":
+						acceptCalls.Add(1)
+						w.WriteHeader(http.StatusInternalServerError)
+					default:
+						fatalUnexpectedProviderRequest(t, "GitLab", r)
+					}
+				}))
+
+				p := newGitLabContractProvider(t, server)
+
+				// when: attempting a direct merge with an explicit non-squash method
+				_, err := p.MergeReleasePR(t.Context(), 1, forge.MergeReleasePROptions{
+					BaseBranch: providerContractBaseBranch,
+					Method:     tc.method,
+				})
+
+				// then: merge is blocked before calling PUT /merge
+				testastic.ErrorIs(t, err, forge.ErrMergeBlocked)
+				testastic.ErrorContains(t, err, "squash_option=always")
+				testastic.Equal(t, int32(0), acceptCalls.Load())
+			})
+		}
+	})
 }
 
 func TestGitLabFindsUnlabelledOpenReleaseMRInOneListing(t *testing.T) {
