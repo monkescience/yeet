@@ -1,4 +1,4 @@
-defaultBaseImage: cgr.dev/chainguard/busybox:latest@sha256:f43e7cce3e15cbad9ff1a22fc0733171b9185d6d7ec432a3913da671241bd367
+defaultBaseImage: cgr.dev/chainguard/busybox:latest@sha256:d384a5f2b5d623cac874d0533fca06ade29325dc57369b72617668c31f5473ef
 defaultPlatforms:
   - linux/amd64
   - linux/arm64
