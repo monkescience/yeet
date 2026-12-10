@@ -37,6 +37,7 @@ type GitHubOptions struct {
 	MultipleOpenPRs               bool
 	MergeBlocked                  bool
 	ExistingOpenReleasePRBody     string
+	ExistingOpenReleasePRBranch   string
 	ExistingRelease               bool
 	PaginateCommits               bool
 	PaginateTags                  bool
@@ -748,16 +749,33 @@ func registerGitHubPullsRead(
 		}
 
 		if state == fakeStateOpen && opts.ExistingOpenReleasePRBody != "" {
-			pr := githubPendingPR(opts, githubFakePRID)
-			pr["body"] = opts.ExistingOpenReleasePRBody
-
-			writeJSON(w, []map[string]any{pr})
+			writeJSON(w, githubOpenReleasePRs(opts, r.URL.Query().Get("head")))
 
 			return
 		}
 
 		writeJSON(w, []any{})
 	})
+}
+
+func githubOpenReleasePRBranch(opts GitHubOptions) string {
+	if opts.ExistingOpenReleasePRBranch != "" {
+		return opts.ExistingOpenReleasePRBranch
+	}
+
+	return fakeReleaseBranch
+}
+
+func githubOpenReleasePRs(opts GitHubOptions, head string) []map[string]any {
+	prBranch := githubOpenReleasePRBranch(opts)
+	if head != "" && head != opts.Owner+":"+prBranch && head != prBranch {
+		return []map[string]any{}
+	}
+
+	pr := githubPendingPR(opts, githubFakePRID)
+	pr["body"] = opts.ExistingOpenReleasePRBody
+
+	return []map[string]any{pr}
 }
 
 func registerGitHubUser(mux *http.ServeMux) {
@@ -1505,7 +1523,7 @@ func githubPendingPR(opts GitHubOptions, number int) map[string]any {
 		"mergeable_state": mergeableState,
 		githubKeyHTMLURL:  "https://example.test/pulls/" + strconv.Itoa(number),
 		"head": map[string]any{
-			githubKeyRef: fakeReleaseBranch,
+			githubKeyRef: githubOpenReleasePRBranch(opts),
 			githubKeySHA: fakeHeadSHA,
 			"repo": map[string]any{
 				"full_name": opts.Owner + "/" + opts.Repo,

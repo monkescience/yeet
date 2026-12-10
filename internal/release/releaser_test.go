@@ -1578,7 +1578,7 @@ func TestReleaseAutoMerge(t *testing.T) {
 func TestReleaseReusesSinglePendingPR(t *testing.T) {
 	t.Parallel()
 
-	// given: one open pending PR on a legacy release branch
+	// given: one open pending PR on the release branch
 	cfg := config.Default()
 	cfg.Release.PRTitle = "release {{ .Tag }}"
 
@@ -1586,7 +1586,7 @@ func TestReleaseReusesSinglePendingPR(t *testing.T) {
 	stub.openPending = []*forge.PullRequest{{
 		Number: 7,
 		URL:    "https://example.com/pr/7",
-		Branch: "yeet/release-v0.0.1",
+		Branch: "yeet/release-main",
 	}}
 	stub.commits = []history.CommitEntry{{
 		Hash:    "abcdef1234567890",
@@ -1605,7 +1605,7 @@ func TestReleaseReusesSinglePendingPR(t *testing.T) {
 	testastic.Equal(t, 1, stub.updatePRCalls)
 	testastic.Equal(t, 0, len(stub.markPendingCalls))
 	testastic.Equal(t, "release v0.1.0", stub.updatePROptions[0].Title)
-	testastic.Equal(t, "yeet/release-v0.0.1", result.PullRequest.Branch)
+	testastic.Equal(t, "yeet/release-main", result.PullRequest.Branch)
 	testastic.AssertFile(
 		t,
 		"testdata/release_reuses_single_pending_p_r/pull_request_body.expected.md",
@@ -1855,8 +1855,8 @@ func TestReleaseFailsOnMultiplePendingPRs(t *testing.T) {
 
 	stub := newProviderStub()
 	stub.openPending = []*forge.PullRequest{
-		{Number: 1, URL: "https://example.com/pr/1", Branch: "yeet/release-v0.0.1"},
-		{Number: 2, URL: "https://example.com/pr/2", Branch: "yeet/release-v0.1.0"},
+		{Number: 1, URL: "https://example.com/pr/1", Branch: "yeet/release-main"},
+		{Number: 2, URL: "https://example.com/pr/2", Branch: "yeet/release-main"},
 	}
 	stub.commits = []history.CommitEntry{{
 		Hash:    "abcdef1234567890",

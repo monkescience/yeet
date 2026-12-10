@@ -225,6 +225,75 @@ func TestIndependentReleaseWorkflow(t *testing.T) {
 		testastic.Equal(t, 0, stub.createPRCalls)
 	})
 
+	t.Run("fails closed in combined mode when an independent PR remains open", func(t *testing.T) {
+		// given: combined mode with an open independent-mode unit PR on the same base branch
+		cfg := newConfig(t)
+		cfg.Release.PullRequestMode = config.PullRequestModeCombined
+
+		marker, markerErr := releaseManifestMarker(releaseManifest{
+			Unit:       "target:api",
+			BaseBranch: cfg.Branch,
+			ConfiguredTargets: []releaseManifestTarget{
+				{ID: "api", Type: string(config.TargetTypePath)},
+			},
+			Targets: []releaseManifestEntry{
+				{ID: "api", Type: string(config.TargetTypePath), Tag: "api-v1.1.0", ChangelogFile: "api/CHANGELOG.md"},
+			},
+		})
+		testastic.NoError(t, markerErr)
+
+		stub := newProviderStub()
+		stub.openPending = []*forge.PullRequest{{
+			Number: 12,
+			URL:    "https://example.com/pr/12",
+			Branch: "yeet/release-main-target-api",
+			Body:   marker,
+		}}
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: performing a combined-mode release run even without new commits
+		_, err := r.Release(t.Context(), false)
+
+		// then: preflight fails closed without touching branches or opening a combined PR
+		testastic.ErrorIs(t, err, ErrMultiplePendingReleasePRs)
+
+		pending, ok := errors.AsType[*PendingReleaseError](err)
+		testastic.True(t, ok)
+		testastic.Equal(t, "release manifest does not match the current configuration", pending.Problem)
+		testastic.Equal(t, "yeet/release-main-target-api", pending.Branch)
+		testastic.Equal(t, 0, stub.updateFilesCalls)
+		testastic.Equal(t, 0, stub.createPRCalls)
+	})
+
+	t.Run("fails closed in combined mode when a pending PR on another branch has no manifest", func(t *testing.T) {
+		// given: combined mode with a pending PR on a non-combined branch whose manifest was removed
+		cfg := newConfig(t)
+		cfg.Release.PullRequestMode = config.PullRequestModeCombined
+
+		stub := newProviderStub()
+		stub.openPending = []*forge.PullRequest{{
+			Number: 13,
+			URL:    "https://example.com/pr/13",
+			Branch: "yeet/release-main-target-api",
+			Body:   "manifest comment removed by hand",
+		}}
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: performing a combined-mode release run
+		_, err := r.Release(t.Context(), false)
+
+		// then: preflight rejects the stray PR instead of opening a second release PR
+		testastic.ErrorIs(t, err, ErrMultiplePendingReleasePRs)
+
+		pending, ok := errors.AsType[*PendingReleaseError](err)
+		testastic.True(t, ok)
+		testastic.Equal(t, "yeet/release-main-target-api", pending.Branch)
+		testastic.Equal(t, 0, stub.updateFilesCalls)
+		testastic.Equal(t, 0, stub.createPRCalls)
+	})
+
 	t.Run("fails closed when a renamed group leaves its old pull request open", func(t *testing.T) {
 		// given: the configured group was renamed while its former pull request remained pending
 		cfg := newConfig(t)

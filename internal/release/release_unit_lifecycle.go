@@ -170,10 +170,6 @@ func (l *releaseUnitLifecycle) preflight(ctx context.Context, units []releaseUni
 }
 
 func (l *releaseUnitLifecycle) validateNoIncompatibleOpenReleasePR(ctx context.Context) error {
-	if l.core.cfg.Release.PullRequestMode != config.PullRequestModeIndependent {
-		return nil
-	}
-
 	configuredUnits, err := configuredReleaseUnits(l.core)
 	if err != nil {
 		return err
@@ -188,6 +184,43 @@ func (l *releaseUnitLifecycle) validateNoIncompatibleOpenReleasePR(ctx context.C
 		return fmt.Errorf("find incompatible release PRs: %w", err)
 	}
 
+	if l.core.cfg.Release.PullRequestMode != config.PullRequestModeIndependent {
+		return validateCombinedOpenReleasePRs(pullRequests, configuredUnits)
+	}
+
+	return validateIndependentOpenReleasePRs(pullRequests, configuredUnits)
+}
+
+func validateCombinedOpenReleasePRs(pullRequests []*forge.PullRequest, configuredUnits []releaseUnit) error {
+	errList := make([]error, 0)
+	combinedBranches := make(map[string]struct{}, len(configuredUnits))
+
+	for _, unit := range configuredUnits {
+		if unit.ID == combinedReleaseUnitID {
+			combinedBranches[unit.ReleaseBranch] = struct{}{}
+		}
+	}
+
+	for _, pullRequest := range pullRequests {
+		if _, current := combinedBranches[strings.TrimSpace(pullRequest.Branch)]; current {
+			manifest, manifestErr := releaseManifestFromPullRequest(pullRequest)
+			if manifestErr != nil {
+				continue
+			}
+
+			manifestUnitID := strings.TrimSpace(manifest.Unit)
+			if manifestUnitID == "" || manifestUnitID == combinedReleaseUnitID {
+				continue
+			}
+		}
+
+		errList = append(errList, incompatiblePendingReleaseError(pullRequest, configuredUnits))
+	}
+
+	return errors.Join(errList...)
+}
+
+func validateIndependentOpenReleasePRs(pullRequests []*forge.PullRequest, configuredUnits []releaseUnit) error {
 	errList := make([]error, 0)
 	currentBranches := make(map[string]struct{}, len(configuredUnits))
 

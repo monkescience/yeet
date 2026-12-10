@@ -21,8 +21,8 @@ yeet continues from existing git tags.
 Set each `tag_prefix` to match the prior format, such as `v` for `v1.2.3` or `api-v` for `api-v1.2.3`.
 The default `autorelease: pending` and `autorelease: tagged` labels are compatible with release-please.
 
-yeet ignores release-please PR branches and only adopts branches named `yeet/release-*`.
-An unfinished release-please PR therefore becomes stale after its workflow is removed.
+An open release-please PR that still carries the configured pending label (`autorelease: pending` by default) blocks yeet until you finish, close, or relabel it.
+Once its pending label is removed, yeet ignores release-please PR branches and only adopts branches matching its configured release branch (`yeet/release-*`).
 
 Commit override markers are compatible, but yeet reads them only from final git commit messages.
 A block that exists only in a PR body has no effect unless the provider copies it into the final commit.

@@ -2,6 +2,8 @@ package integration_test
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/monkescience/testastic"
@@ -207,6 +209,39 @@ func TestReleaseIndependentBoundaries(t *testing.T) {
 			"testdata/release/legacy_combined_request/stderr.expected.txt",
 			result.Stderr,
 		)
+	})
+
+	t.Run("independent unit pull request blocks combined mode mutation", func(t *testing.T) {
+		t.Parallel()
+
+		// given: combined mode config with an open independent-mode unit PR on the same base branch
+		repoDir, shas := writeIndependentMonorepoHistory(t)
+		opts := independentGitHubOptions(shas)
+		opts.ExistingOpenReleasePRBranch = "yeet/release-main-target-api-21f150df25"
+		opts.ExistingOpenReleasePRBody = "<!-- yeet-release-manifest\n" +
+			`{"unit":"target:api","base_branch":"main",` +
+			`"targets":[{"id":"api","type":"path","tag":"api-v1.1.0","changelog_file":"api/CHANGELOG.md"}]}` +
+			"\n-->"
+		opts.FailOnMutation = true
+		server := fakeprovider.NewGitHub(t, opts)
+
+		configBody := "provider: github\nbranch: main\nrelease:\n  pull_request_mode: combined\n" +
+			"targets:\n  api:\n    type: path\n    path: api\n    tag_prefix: api-v\n" +
+			"  web:\n    type: path\n    path: web\n    tag_prefix: web-v\n"
+		configPath := filepath.Join(t.TempDir(), ".yeet.yaml")
+		testastic.NoError(t, os.WriteFile(configPath, []byte(configBody), 0o600))
+
+		// when: running `yeet release` in combined mode
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--config", configPath},
+			testastic.WithRunWorkDir(repoDir),
+			testastic.WithRunEnv(fixture.GitHubEnv(server, "main")...),
+		)
+
+		// then: the command fails closed before any provider mutation
+		testastic.Equal(t, 1, result.ExitCode)
+		testastic.Contains(t, result.Stderr, "pending release pull request is incompatible")
+		testastic.Contains(t, result.Stderr, "release manifest does not match the current configuration")
 	})
 
 	t.Run("invalid merged manifest blocks new independent planning", func(t *testing.T) {
