@@ -37,46 +37,12 @@ func newReleasePublisher(
 	}
 }
 
-func (p *releasePublisher) finalizeMergedReleasePR(
-	ctx context.Context,
-	unit releaseUnit,
-) ([]FinalizedRelease, error) {
-	mergedPR, err := p.findMergedReleasePR(ctx, unit)
-	if errors.Is(err, forge.ErrNoPR) {
-		slog.DebugContext(ctx, "no merged release pull request to finalize",
-			slog.String("base", p.core.run.baseBranch),
-			slog.String("label", p.core.cfg.Release.Labels.Pending),
-		)
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	return p.finalizeMergedPullRequest(ctx, mergedPR, unit)
-}
-
 func (p *releasePublisher) finalizeMergedPullRequest(
 	ctx context.Context,
 	mergedPR *forge.PullRequest,
 	unit releaseUnit,
 ) ([]FinalizedRelease, error) {
-	manifest, err := releaseManifestFromPullRequest(mergedPR)
-	if err != nil {
-		return nil, err
-	}
-
-	manifest, err = p.core.validateReleaseManifest(mergedPR, manifest, unit)
-	if err != nil {
-		return nil, err
-	}
-
-	releaseNames, err := p.releaseNamesForManifest(manifest)
-	if err != nil {
-		return nil, err
-	}
-
-	releaseRef, err := releaseRefForPullRequest(mergedPR)
+	manifest, releaseNames, releaseRef, err := p.validateMergedPullRequest(mergedPR, unit)
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +63,53 @@ func (p *releasePublisher) finalizeMergedPullRequest(
 	}
 
 	return releases, nil
+}
+
+func (p *releasePublisher) validateMergedPullRequest(
+	mergedPR *forge.PullRequest,
+	unit releaseUnit,
+) (releaseManifest, []string, string, error) {
+	manifest, err := releaseManifestFromPullRequest(mergedPR)
+	if err != nil {
+		return releaseManifest{}, nil, "", err
+	}
+
+	manifest, err = p.core.validateReleaseManifest(mergedPR, manifest, unit)
+	if err != nil {
+		return releaseManifest{}, nil, "", err
+	}
+
+	releaseNames, err := p.releaseNamesForManifest(manifest)
+	if err != nil {
+		return releaseManifest{}, nil, "", err
+	}
+
+	releaseRef, err := releaseRefForPullRequest(mergedPR)
+	if err != nil {
+		return releaseManifest{}, nil, "", err
+	}
+
+	return manifest, releaseNames, releaseRef, nil
+}
+
+func (p *releasePublisher) pendingTagRefsForPullRequest(
+	mergedPR *forge.PullRequest,
+	unit releaseUnit,
+) ([]forge.TagRef, error) {
+	manifest, _, releaseRef, err := p.validateMergedPullRequest(mergedPR, unit)
+	if err != nil {
+		return nil, err
+	}
+
+	tags := make([]forge.TagRef, 0, len(manifest.Targets))
+	for _, targetManifest := range manifest.Targets {
+		tags = append(tags, forge.TagRef{
+			Name:      targetManifest.Tag,
+			CommitSHA: releaseRef,
+		})
+	}
+
+	return tags, nil
 }
 
 func (p *releasePublisher) findMergedReleasePR(

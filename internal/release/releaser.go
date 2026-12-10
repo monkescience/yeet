@@ -32,6 +32,7 @@ type Result struct {
 	Text            *RenderedRelease
 	PullRequest     *forge.PullRequest
 	Releases        []FinalizedRelease
+	PendingTags     []forge.TagRef
 	Superseded      *SupersededCheckout
 }
 
@@ -197,7 +198,17 @@ func (r *releaser) releaseDryRun(
 	ctx context.Context,
 	selection releaseSelection,
 ) (*Result, error) {
-	plans, err := analyze(ctx, r.core, r.source, selection, nil)
+	configuredUnits, err := configuredReleaseUnits(r.core)
+	if err != nil {
+		return nil, err
+	}
+
+	pendingTags, err := r.lifecycle.pendingFinalizationTags(ctx, configuredUnits)
+	if err != nil {
+		return nil, err
+	}
+
+	plans, err := analyze(ctx, r.core, r.source, selection, pendingTags)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +223,10 @@ func (r *releaser) releaseDryRun(
 		return nil, err
 	}
 
-	return r.resultForBatches(plans, preview, releaseUnitBatchOutcome{}), nil
+	result := r.resultForBatches(plans, preview, releaseUnitBatchOutcome{})
+	result.PendingTags = pendingTags
+
+	return result, nil
 }
 
 func (r *releaser) resultForBatches(

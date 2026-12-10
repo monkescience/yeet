@@ -3,6 +3,7 @@ DEBUG config: loaded file path={{regex `.+[\\/]\.yeet\.yaml`}} bytes=176 targets
 DEBUG running release command config={{regex `.+[\\/]\.yeet\.yaml`}} dry_run=true
 DEBUG config: resolved target id=default type=path path=. versioning=semver
 DEBUG http request completed provider=github method=GET path=/api/v3/repos/testorg/testrepo/commits/heads/main status=200 duration_ms={{regex `\d+`}} attempt=1
+DEBUG http request completed provider=github method=GET path=/api/v3/repos/testorg/testrepo/pulls status=200 duration_ms={{regex `\d+`}} attempt=1
 DEBUG http request completed provider=github method=GET path=/api/v3/repos/testorg/testrepo/tags status=200 duration_ms={{regex `\d+`}} attempt=1
 DEBUG listed tags provider=github count=1
 DEBUG resolved commit ranges from local git branch=main refs=1

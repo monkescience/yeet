@@ -10,6 +10,7 @@ import (
 	changelogpkg "github.com/monkescience/yeet/internal/changelog"
 	"github.com/monkescience/yeet/internal/config"
 	"github.com/monkescience/yeet/internal/forge"
+	"github.com/monkescience/yeet/internal/history"
 )
 
 var errTestUnitCreate = errors.New("test unit create failure")
@@ -491,6 +492,52 @@ func TestIndependentReleaseWorkflow(t *testing.T) {
 		testastic.Equal(t, 2, len(result.Releases))
 		testastic.Equal(t, "api-merge-sha", result.Releases[0].CommitSHA)
 		testastic.Equal(t, "web-merge-sha", result.Releases[1].CommitSHA)
+		testastic.Equal(t, 1, stub.getCommitsSinceRefsCalls)
+		testastic.SliceEqual(t, []string{"api-v1.0.0", "web-v2.0.0"}, stub.getCommitsSinceRefsOf[0])
+	})
+
+	t.Run("dry run accounts for untagged merged unit PR without mutations", func(t *testing.T) {
+		// given: an untagged merged PR for api and a post-merge fix commit for api only
+		cfg := newConfig(t)
+		stub := newProviderStub()
+		r := newTestReleaser(t, cfg, stub)
+		units, unitErr := configuredReleaseUnits(r.core)
+		testastic.NoError(t, unitErr)
+
+		apiPR := independentMergedPullRequest(
+			t,
+			units[0],
+			1,
+			"api-merge-sha",
+			"api",
+			"api-v1.0.0",
+			"api/CHANGELOG.md",
+		)
+		stub.mergedPRResponses = []*forge.PullRequest{apiPR}
+		stub.tagList = []string{"web-v2.0.0"}
+		stub.commitsByRef = map[string][]history.CommitEntry{
+			"": {
+				{Hash: "api-pre-merge", Message: "feat: initial api feature", Paths: []string{"api/handler.go"}},
+			},
+			"api-v1.0.0": {
+				{Hash: "api-post-merge", Message: "fix: post-merge api fix", Paths: []string{"api/handler.go"}},
+			},
+			"web-v2.0.0": {},
+		}
+
+		// when: running the independent release workflow in dry-run mode
+		result, err := r.Release(t.Context(), true)
+
+		// then: api plans api-v1.0.1 from the pending tag with zero provider mutations
+		testastic.NoError(t, err)
+		testastic.Equal(t, 1, stub.findMergedPRsCalls)
+		testastic.Equal(t, 0, len(result.Releases))
+		testastic.SliceEqual(t, []forge.TagRef{{Name: "api-v1.0.0", CommitSHA: "api-merge-sha"}}, result.PendingTags)
+		testastic.Equal(t, 1, len(result.Plans))
+		testastic.Equal(t, "api-v1.0.1", result.Plans[0].NextTag)
+		testastic.Equal(t, 0, stub.createReleaseCalls)
+		testastic.Equal(t, 0, stub.createPRCalls)
+		testastic.Equal(t, 0, len(stub.markTaggedCalls))
 		testastic.Equal(t, 1, stub.getCommitsSinceRefsCalls)
 		testastic.SliceEqual(t, []string{"api-v1.0.0", "web-v2.0.0"}, stub.getCommitsSinceRefsOf[0])
 	})

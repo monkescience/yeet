@@ -30,6 +30,7 @@ type GitHubOptions struct {
 	Commits                       []GitHubCommit
 	OffBranchSHAs                 []string
 	MergedPendingRelease          bool
+	MergedPendingReleaseSHA       string
 	UnlabeledMergedRelease        bool
 	UnlabeledOpenReleasePR        bool
 	MergedPendingReleaseBody      string
@@ -1485,7 +1486,13 @@ func githubMergedPendingPR(opts GitHubOptions) map[string]any {
 	pr["state"] = "closed"
 	pr["merged"] = true
 	pr["merged_at"] = fakeMergedAtTimestamp
-	pr["merge_commit_sha"] = opts.BranchHeadSHA
+
+	mergeCommitSHA := opts.MergedPendingReleaseSHA
+	if mergeCommitSHA == "" {
+		mergeCommitSHA = opts.BranchHeadSHA
+	}
+
+	pr["merge_commit_sha"] = mergeCommitSHA
 
 	body := opts.MergedPendingReleaseBody
 	if body == "" {

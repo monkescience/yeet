@@ -1297,12 +1297,13 @@ func TestReleaseValidatesRenderedTextBeforeMutation(t *testing.T) {
 		// when: analyzing the release without mutations
 		result, err := r.Release(context.Background(), true)
 
-		// then: actual template output is validated during the dry run
+		// then: actual template output is validated during the dry run without mutations
 		testastic.ErrorIs(t, err, config.ErrInvalidConfig)
 		testastic.Equal(t, (*Result)(nil), result)
-		testastic.Equal(t, 0, stub.findMergedPRCalls)
+		testastic.Equal(t, 1, stub.findMergedPRCalls)
 		testastic.Equal(t, 0, stub.createReleaseCalls)
 		testastic.Equal(t, 0, stub.createPRCalls)
+		testastic.Equal(t, 0, len(stub.markTaggedCalls))
 	})
 
 	t.Run("rejects an empty provider release name before creating a PR", func(t *testing.T) {
@@ -3925,5 +3926,92 @@ func TestReleaseTargetsMonorepo(t *testing.T) {
 		testastic.Equal(t, "root", result.Plans[1].ID)
 		testastic.Equal(t, "v3.0.1", result.Plans[1].NextTag)
 		testastic.SliceEqual(t, []string{"api"}, result.Plans[1].IncludedTargets)
+	})
+}
+
+func TestReleaseDryRunAccountsForUntaggedMergedPR(t *testing.T) {
+	t.Parallel()
+
+	t.Run("plans no new release when no commits follow untagged merged PR", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a merged release PR waiting to be tagged and no newer commits
+		cfg := config.Default()
+
+		stub := newProviderStub()
+		stub.latestRelease = &forge.Release{TagName: "v1.0.0"}
+		stub.tagList = []string{"v1.0.0"}
+		stub.mergedPR = &forge.PullRequest{
+			Number:         10,
+			URL:            "https://example.com/pr/10",
+			Body:           testManifestBody(t, "v1.1.0", cfg.Changelog.File),
+			Branch:         "yeet/release-main",
+			MergeCommitSHA: "merged-sha-110",
+		}
+		stub.commitsByRef = map[string][]history.CommitEntry{
+			"v1.0.0": {{Hash: "merged-sha-110", Message: "feat: release feature"}},
+			"v1.1.0": {},
+		}
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: running release in dry-run mode
+		result, err := r.Release(t.Context(), true)
+
+		// then: no new plan is emitted, pending tag is recorded, and zero mutations occur
+		testastic.NoError(t, err)
+		testastic.Equal(t, 0, len(result.Plans))
+		testastic.Equal(t, 0, len(result.Releases))
+		testastic.SliceEqual(t, []forge.TagRef{{Name: "v1.1.0", CommitSHA: "merged-sha-110"}}, result.PendingTags)
+		testastic.Equal(t, 1, stub.findMergedPRCalls)
+		testastic.Equal(t, 0, stub.createReleaseCalls)
+		testastic.Equal(t, 0, stub.createPRCalls)
+		testastic.Equal(t, 0, len(stub.markTaggedCalls))
+		testastic.SliceEqual(t, []string{"v1.1.0"}, stub.singleRefProbes())
+	})
+
+	t.Run("plans the next version from untagged merged PR boundary", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an untagged merged PR for v1.1.0 and a subsequent fix commit
+		cfg := config.Default()
+
+		stub := newProviderStub()
+		stub.latestRelease = &forge.Release{TagName: "v1.0.0"}
+		stub.tagList = []string{"v1.0.0"}
+		stub.mergedPR = &forge.PullRequest{
+			Number:         11,
+			URL:            "https://example.com/pr/11",
+			Body:           testManifestBody(t, "v1.1.0", cfg.Changelog.File),
+			Branch:         "yeet/release-main",
+			MergeCommitSHA: "merged-sha-110",
+		}
+		stub.commitsByRef = map[string][]history.CommitEntry{
+			"v1.0.0": {
+				{Hash: "post-merge-sha", Message: "fix: patch after merge"},
+				{Hash: "merged-sha-110", Message: "feat: release feature"},
+			},
+			"v1.1.0": {
+				{Hash: "post-merge-sha", Message: "fix: patch after merge"},
+			},
+		}
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: running release in dry-run mode
+		result, err := r.Release(t.Context(), true)
+
+		// then: dry run plans v1.1.1 instead of re-planning v1.1.0 without mutations
+		testastic.NoError(t, err)
+		testastic.Equal(t, 1, len(result.Plans))
+		testastic.Equal(t, "1.1.0", result.Plans[0].CurrentVersion)
+		testastic.Equal(t, "v1.1.1", result.Plans[0].NextTag)
+		testastic.Equal(t, 0, len(result.Releases))
+		testastic.SliceEqual(t, []forge.TagRef{{Name: "v1.1.0", CommitSHA: "merged-sha-110"}}, result.PendingTags)
+		testastic.Equal(t, 1, stub.findMergedPRCalls)
+		testastic.Equal(t, 0, stub.createReleaseCalls)
+		testastic.Equal(t, 0, stub.createPRCalls)
+		testastic.Equal(t, 0, len(stub.markTaggedCalls))
+		testastic.SliceEqual(t, []string{"v1.1.0"}, stub.singleRefProbes())
 	})
 }

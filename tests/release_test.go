@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/monkescience/testastic"
 	"github.com/monkescience/yeet/internal/testsupport/fakeprovider"
 	"github.com/monkescience/yeet/tests/internal/fixture"
@@ -146,6 +147,96 @@ func TestReleaseDryRun(t *testing.T) {
 			"testdata/release/github/stderr.expected.txt",
 			result.Stderr,
 		)
+	})
+
+	t.Run("github dry-run reports pending merged PR when no newer commits exist", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an untagged merged release PR for v1.1.0 with no newer commits on main
+		repoDir, shas := fixture.WriteRepoWithHistory(t, "https://github.com/testorg/testrepo.git", "main",
+			[]fixture.RepoCommit{
+				{Message: "chore: release v1.0.0", Tag: "v1.0.0"},
+				{Message: "feat: add a thing"},
+			})
+
+		server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+			Owner:                   "testorg",
+			Repo:                    "testrepo",
+			LatestTag:               "v1.0.0",
+			BoundarySHA:             shas[0],
+			BranchHeadSHA:           shas[1],
+			MergedPendingRelease:    true,
+			MergedPendingReleaseSHA: shas[1],
+			FailOnMutation:          true,
+		})
+
+		configPath := fixture.WriteConfig(t, fixture.ConfigOptions{
+			Provider: "github",
+			Branch:   "main",
+			Host:     "github.com",
+			Owner:    "testorg",
+			Repo:     "testrepo",
+		})
+
+		// when: running `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunWorkDir(repoDir),
+			testastic.WithRunEnv(fixture.GitHubEnv(server, "main")...),
+		)
+
+		// then: dry run reports pending finalization once with no new release needed
+		testastic.Equal(t, 0, result.ExitCode)
+		testastic.Equal(t, "", result.Stdout)
+		testastic.Equal(t, 1, strings.Count(result.Stderr, "pending release would be finalized"))
+		testastic.Contains(t, result.Stderr, "pending release would be finalized with no new release needed")
+		testastic.Contains(t, result.Stderr, "tag=v1.1.0")
+	})
+
+	t.Run("github dry-run plans next version after untagged merged PR", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an untagged merged PR at shas[1] (v1.1.0) followed by a fix commit at shas[2]
+		repoDir, shas := fixture.WriteRepoWithHistory(t, "https://github.com/testorg/testrepo.git", "main",
+			[]fixture.RepoCommit{
+				{Message: "chore: release v1.0.0", Tag: "v1.0.0"},
+				{Message: "feat: add a thing"},
+				{Message: "fix: post-merge patch"},
+			})
+
+		server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+			Owner:                   "testorg",
+			Repo:                    "testrepo",
+			LatestTag:               "v1.0.0",
+			BoundarySHA:             shas[0],
+			BranchHeadSHA:           shas[2],
+			MergedPendingRelease:    true,
+			MergedPendingReleaseSHA: shas[1],
+			FailOnMutation:          true,
+		})
+
+		configPath := fixture.WriteConfig(t, fixture.ConfigOptions{
+			Provider: "github",
+			Branch:   "main",
+			Host:     "github.com",
+			Owner:    "testorg",
+			Repo:     "testrepo",
+		})
+
+		// when: running `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunWorkDir(repoDir),
+			testastic.WithRunEnv(fixture.GitHubEnv(server, "main")...),
+		)
+
+		// then: dry run reports pending finalization and plans v1.1.1 from the pending v1.1.0 boundary
+		stdout := ansi.Strip(result.Stdout)
+		testastic.Equal(t, 0, result.ExitCode)
+		testastic.Contains(t, result.Stderr, "pending release would be finalized")
+		testastic.Contains(t, result.Stderr, "tag=v1.1.0")
+		testastic.Contains(t, stdout, "1.1.0 → 1.1.1")
+		testastic.NotContains(t, stdout, "1.0.0 → 1.1.0")
 	})
 }
 

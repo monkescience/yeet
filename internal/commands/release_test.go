@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -620,6 +621,104 @@ func TestReleaseLogMessages(t *testing.T) {
 
 		// then: the log message uses plain sentence wording
 		testastic.AssertJSON(t, "testdata/release_log/finalized.expected.json", logOutput.Bytes())
+	})
+
+	t.Run("dry run pending finalization log reports tag without writing stdout", func(t *testing.T) {
+		// given: a dry-run result with a pending tag and no new plans
+		result := &release.Result{
+			PendingTags: []forge.TagRef{{
+				Name:      "v1.1.0",
+				CommitSHA: "abc1234",
+			}},
+		}
+
+		var buf bytes.Buffer
+
+		var logOutput bytes.Buffer
+
+		previousLogger := slog.Default()
+
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logOutput, nil)))
+		t.Cleanup(func() {
+			slog.SetDefault(previousLogger)
+		})
+
+		// when: handling the dry-run result
+		testastic.NoError(t, handleReleaseResult(t.Context(), &buf, result, true))
+
+		// then: stdout stays empty and slog records the pending finalization tag
+		testastic.Equal(t, "", buf.String())
+		testastic.Contains(t, logOutput.String(), "pending release would be finalized with no new release needed")
+		testastic.Contains(t, logOutput.String(), `"tag":"v1.1.0"`)
+	})
+
+	t.Run("dry run pending finalization log reports all tags when multiple are pending", func(t *testing.T) {
+		// given: a dry-run result with multiple pending tags and no new plans
+		result := &release.Result{
+			PendingTags: []forge.TagRef{
+				{Name: "api-v1.1.0", CommitSHA: "abc1234"},
+				{Name: "web-v2.0.0", CommitSHA: "def5678"},
+			},
+		}
+
+		var buf bytes.Buffer
+
+		var logOutput bytes.Buffer
+
+		previousLogger := slog.Default()
+
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logOutput, nil)))
+		t.Cleanup(func() {
+			slog.SetDefault(previousLogger)
+		})
+
+		// when: handling the dry-run result
+		testastic.NoError(t, handleReleaseResult(t.Context(), &buf, result, true))
+
+		// then: stdout stays empty and slog records each pending finalization tag with uniform schema
+		testastic.Equal(t, "", buf.String())
+		testastic.Equal(
+			t,
+			2,
+			strings.Count(logOutput.String(), "pending release would be finalized with no new release needed"),
+		)
+		testastic.Contains(t, logOutput.String(), `"tag":"api-v1.1.0"`)
+		testastic.Contains(t, logOutput.String(), `"tag":"web-v2.0.0"`)
+	})
+
+	t.Run("dry run logs pending tags when new plans also exist", func(t *testing.T) {
+		// given: a dry-run result with both pending tags and a new release plan
+		result := &release.Result{
+			PendingTags: []forge.TagRef{{
+				Name:      "v1.1.0",
+				CommitSHA: "abc1234",
+			}},
+			Plans: []release.TargetPlan{{
+				ID:             "default",
+				CurrentVersion: "1.1.0",
+				NextVersion:    "1.1.1",
+				NextTag:        "v1.1.1",
+			}},
+		}
+
+		var buf bytes.Buffer
+
+		var logOutput bytes.Buffer
+
+		previousLogger := slog.Default()
+
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logOutput, nil)))
+		t.Cleanup(func() {
+			slog.SetDefault(previousLogger)
+		})
+
+		// when: handling the dry-run result
+		testastic.NoError(t, handleReleaseResult(t.Context(), &buf, result, true))
+
+		// then: slog records the pending tag once and stdout renders the planned release
+		testastic.Equal(t, 1, strings.Count(logOutput.String(), "pending release would be finalized"))
+		testastic.Contains(t, logOutput.String(), `"tag":"v1.1.0"`)
+		testastic.Contains(t, ansi.Strip(buf.String()), "1.1.0 → 1.1.1")
 	})
 }
 

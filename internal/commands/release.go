@@ -212,7 +212,23 @@ func handleReleaseResult(ctx context.Context, output io.Writer, result *release.
 
 	if len(result.Plans) > 0 {
 		if dryRun {
+			for _, tag := range result.PendingTags {
+				slog.InfoContext(ctx, "pending release would be finalized",
+					slog.String("tag", tag.Name),
+				)
+			}
+
 			return printDryRun(output, result)
+		}
+
+		return nil
+	}
+
+	if dryRun && len(result.PendingTags) > 0 {
+		for _, tag := range result.PendingTags {
+			slog.InfoContext(ctx, "pending release would be finalized with no new release needed",
+				slog.String("tag", tag.Name),
+			)
 		}
 
 		return nil

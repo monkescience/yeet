@@ -395,28 +395,106 @@ func (l *releaseUnitLifecycle) autoMergeUnits(
 	return errors.Join(errs...)
 }
 
+type mergedReleaseUnit struct {
+	unit        releaseUnit
+	unitIndex   int
+	pullRequest *forge.PullRequest
+	err         error
+}
+
+func (l *releaseUnitLifecycle) collectCombinedMergedUnits(
+	ctx context.Context,
+	units []releaseUnit,
+) []mergedReleaseUnit {
+	lookups := make([]mergedReleaseUnit, 0, len(units))
+
+	for index, unit := range units {
+		mergedPR, err := l.publisher.findMergedReleasePR(ctx, unit)
+		if errors.Is(err, forge.ErrNoPR) {
+			continue
+		}
+
+		lookups = append(lookups, mergedReleaseUnit{
+			unit:        unit,
+			unitIndex:   index,
+			pullRequest: mergedPR,
+			err:         err,
+		})
+	}
+
+	return lookups
+}
+
+func (l *releaseUnitLifecycle) collectIndependentMergedUnits(
+	ctx context.Context,
+	units []releaseUnit,
+) ([]mergedReleaseUnit, []error) {
+	pullRequests, err := l.forge.FindMergedReleasePRs(
+		ctx,
+		l.core.run.baseBranch,
+		l.core.cfg.Release.Labels.Pending,
+		unitReleaseBranches(units)...,
+	)
+
+	errList := make([]error, 0)
+	if err != nil {
+		errList = append(errList, fmt.Errorf("find independent merged release PRs: %w", err))
+	}
+
+	matched := make([]mergedReleaseUnit, 0, len(pullRequests))
+
+	for _, pullRequest := range pullRequests {
+		unit, unitIndex, matchErr := matchReleaseUnit(pullRequest, units)
+		if matchErr != nil {
+			errList = append(errList, matchErr)
+
+			continue
+		}
+
+		matched = append(matched, mergedReleaseUnit{
+			unit:        unit,
+			unitIndex:   unitIndex,
+			pullRequest: pullRequest,
+		})
+	}
+
+	return matched, errList
+}
+
 func (l *releaseUnitLifecycle) finalizeCombined(
 	ctx context.Context,
 	units []releaseUnit,
 ) (releaseUnitBatchOutcome, error) {
 	outcome := releaseUnitBatchOutcome{
-		units: make([]releaseUnitOutcome, 0, len(units)),
+		units: make([]releaseUnitOutcome, len(units)),
 	}
+
+	for index, unit := range units {
+		outcome.units[index].unit = unit.ID
+	}
+
+	lookups := l.collectCombinedMergedUnits(ctx, units)
+	if len(lookups) == 0 {
+		slog.DebugContext(ctx, "no merged release pull request to finalize",
+			slog.String("base", l.core.run.baseBranch),
+			slog.String("label", l.core.cfg.Release.Labels.Pending),
+		)
+
+		return outcome, forge.ErrNoPR
+	}
+
 	errs := make([]error, 0)
-	found := false
 
-	for _, unit := range units {
-		unitOutcome := releaseUnitOutcome{unit: unit.ID}
-
-		releases, err := l.publisher.finalizeMergedReleasePR(ctx, unit)
-		if errors.Is(err, forge.ErrNoPR) {
-			outcome.units = append(outcome.units, unitOutcome)
+	for _, lookup := range lookups {
+		unitOutcome := &outcome.units[lookup.unitIndex]
+		if lookup.err != nil {
+			unitOutcome.err = lookup.err
+			errs = append(errs, lookup.err)
 
 			continue
 		}
 
-		found = true
-
+		releases, err := l.publisher.finalizeMergedPullRequest(ctx, lookup.pullRequest, lookup.unit)
 		unitOutcome.releases = append(unitOutcome.releases, releases...)
 		outcome.releases = append(outcome.releases, releases...)
 
@@ -424,12 +502,6 @@ func (l *releaseUnitLifecycle) finalizeCombined(
 			unitOutcome.err = err
 			errs = append(errs, err)
 		}
-
-		outcome.units = append(outcome.units, unitOutcome)
-	}
-
-	if !found {
-		return outcome, forge.ErrNoPR
 	}
 
 	return outcome, errors.Join(errs...)
@@ -442,11 +514,112 @@ func (l *releaseUnitLifecycle) finalizeIndependent(
 	outcome := releaseUnitBatchOutcome{
 		units: make([]releaseUnitOutcome, len(units)),
 	}
-	branches := make([]string, 0, len(units))
-	seenBranches := make(map[string]struct{}, len(units))
 
 	for index, unit := range units {
 		outcome.units[index].unit = unit.ID
+	}
+
+	matched, errList := l.collectIndependentMergedUnits(ctx, units)
+
+	for _, item := range matched {
+		slog.DebugContext(ctx, "finalizing release unit",
+			slog.String("unit", item.unit.ID),
+		)
+
+		releases, finalizeErr := l.publisher.finalizeMergedPullRequest(ctx, item.pullRequest, item.unit)
+		outcome.releases = append(outcome.releases, releases...)
+		unitOutcome := &outcome.units[item.unitIndex]
+		unitOutcome.releases = append(unitOutcome.releases, releases...)
+
+		if finalizeErr == nil {
+			continue
+		}
+
+		unitErr := l.unitError(item.unit.ID, "finalization", finalizeErr)
+		unitOutcome.err = errors.Join(unitOutcome.err, unitErr)
+		errList = append(errList, unitErr)
+	}
+
+	return outcome, errors.Join(errList...)
+}
+
+func (l *releaseUnitLifecycle) pendingFinalizationTags(
+	ctx context.Context,
+	units []releaseUnit,
+) ([]forge.TagRef, error) {
+	var (
+		tags []forge.TagRef
+		err  error
+	)
+
+	if l.core.cfg.Release.PullRequestMode == config.PullRequestModeIndependent {
+		tags, err = l.pendingIndependentFinalizationTags(ctx, units)
+	} else {
+		tags, err = l.pendingCombinedFinalizationTags(ctx, units)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return tags, nil
+}
+
+func (l *releaseUnitLifecycle) pendingCombinedFinalizationTags(
+	ctx context.Context,
+	units []releaseUnit,
+) ([]forge.TagRef, error) {
+	var tags []forge.TagRef
+
+	errs := make([]error, 0)
+
+	for _, lookup := range l.collectCombinedMergedUnits(ctx, units) {
+		if lookup.err != nil {
+			errs = append(errs, lookup.err)
+
+			continue
+		}
+
+		unitTags, err := l.publisher.pendingTagRefsForPullRequest(lookup.pullRequest, lookup.unit)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+
+		tags = append(tags, unitTags...)
+	}
+
+	return tags, errors.Join(errs...)
+}
+
+func (l *releaseUnitLifecycle) pendingIndependentFinalizationTags(
+	ctx context.Context,
+	units []releaseUnit,
+) ([]forge.TagRef, error) {
+	matched, errList := l.collectIndependentMergedUnits(ctx, units)
+
+	var tags []forge.TagRef
+
+	for _, item := range matched {
+		unitTags, tagErr := l.publisher.pendingTagRefsForPullRequest(item.pullRequest, item.unit)
+		if tagErr != nil {
+			errList = append(errList, l.unitError(item.unit.ID, "finalization", tagErr))
+
+			continue
+		}
+
+		tags = append(tags, unitTags...)
+	}
+
+	return tags, errors.Join(errList...)
+}
+
+func unitReleaseBranches(units []releaseUnit) []string {
+	branches := make([]string, 0, len(units))
+	seenBranches := make(map[string]struct{}, len(units))
+
+	for _, unit := range units {
 		if _, seen := seenBranches[unit.ReleaseBranch]; seen {
 			continue
 		}
@@ -455,45 +628,7 @@ func (l *releaseUnitLifecycle) finalizeIndependent(
 		branches = append(branches, unit.ReleaseBranch)
 	}
 
-	pullRequests, err := l.forge.FindMergedReleasePRs(
-		ctx,
-		l.core.run.baseBranch,
-		l.core.cfg.Release.Labels.Pending,
-		branches...,
-	)
-
-	errList := make([]error, 0)
-	if err != nil {
-		errList = append(errList, fmt.Errorf("find independent merged release PRs: %w", err))
-	}
-
-	for _, pullRequest := range pullRequests {
-		unit, unitIndex, matchErr := matchReleaseUnit(pullRequest, units)
-		if matchErr != nil {
-			errList = append(errList, matchErr)
-
-			continue
-		}
-
-		slog.DebugContext(ctx, "finalizing release unit",
-			slog.String("unit", unit.ID),
-		)
-
-		releases, finalizeErr := l.publisher.finalizeMergedPullRequest(ctx, pullRequest, unit)
-		outcome.releases = append(outcome.releases, releases...)
-		unitOutcome := &outcome.units[unitIndex]
-		unitOutcome.releases = append(unitOutcome.releases, releases...)
-
-		if finalizeErr == nil {
-			continue
-		}
-
-		unitErr := l.unitError(unit.ID, "finalization", finalizeErr)
-		unitOutcome.err = errors.Join(unitOutcome.err, unitErr)
-		errList = append(errList, unitErr)
-	}
-
-	return outcome, errors.Join(errList...)
+	return branches
 }
 
 func (l *releaseUnitLifecycle) unitError(unitID, phase string, err error) error {
