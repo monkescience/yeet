@@ -83,7 +83,20 @@ func (g *GitHub) validateReviewers(ctx context.Context, reviewers []string) erro
 	g.logger.DebugContext(ctx, "validating reviewers", slog.Int("reviewer_count", len(reviewers)))
 
 	for _, reviewer := range reviewers {
-		isCollaborator, _, err := g.client.Repositories.IsCollaborator(ctx, g.repo.Owner, g.repo.Name, reviewer)
+		if reviewer == "." || reviewer == ".." {
+			return &ReviewerError{
+				Reviewer: reviewer,
+				Problem:  "reviewer is not a valid GitHub username",
+				Err:      fmt.Errorf("%w: %q is not a valid GitHub username", forge.ErrReviewerNotFound, reviewer),
+			}
+		}
+
+		isCollaborator, _, err := g.client.Repositories.IsCollaborator(
+			ctx,
+			g.repo.Owner,
+			g.repo.Name,
+			url.PathEscape(reviewer),
+		)
 		if err != nil {
 			return fmt.Errorf("check reviewer %q: %w", reviewer, err)
 		}

@@ -16,7 +16,12 @@ import (
 func (g *GitHub) GetReleaseByTag(ctx context.Context, tag string) (*forge.Release, error) {
 	g.logger.DebugContext(ctx, "looking up release by tag", slog.String("tag", tag))
 
-	release, resp, err := g.client.Repositories.GetReleaseByTag(ctx, g.repo.Owner, g.repo.Name, tag)
+	release, resp, err := g.client.Repositories.GetReleaseByTag(
+		ctx,
+		g.repo.Owner,
+		g.repo.Name,
+		escapeGitHubRefPath(tag),
+	)
 	if err != nil {
 		if isGitHubNotFound(err) {
 			g.logger.DebugContext(ctx, "release not found",

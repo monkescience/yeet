@@ -81,7 +81,13 @@ func (g *GitHub) tagPages(ctx context.Context, handle func(*github.RepositoryTag
 }
 
 func (g *GitHub) resolveCommitSHA(ctx context.Context, ref string) (string, error) {
-	commit, _, err := g.client.Repositories.GetCommit(ctx, g.repo.Owner, g.repo.Name, ref, nil)
+	commit, _, err := g.client.Repositories.GetCommit(
+		ctx,
+		g.repo.Owner,
+		g.repo.Name,
+		escapeGitHubRefPath(ref),
+		nil,
+	)
 	if err != nil {
 		if isGitHubNotFound(err) {
 			return "", fmt.Errorf("%w: ref %q", forge.ErrRefNotFound, ref)

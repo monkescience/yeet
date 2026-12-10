@@ -1783,3 +1783,179 @@ func TestGitHubGetFileLargeBlobFallback(t *testing.T) {
 		testastic.ErrorContains(t, err, "unsupported content encoding: none")
 	})
 }
+
+func TestGitHubPathEscaping(t *testing.T) {
+	t.Parallel()
+
+	t.Run("escapes special characters in release tag lookups while preserving slashes", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name            string
+			tag             string
+			wantReleasePath string
+			wantCommitPath  string
+		}{
+			{
+				name:            "hash in tag",
+				tag:             "v#1.0.0",
+				wantReleasePath: "/repos/o/r/releases/tags/v%231.0.0",
+				wantCommitPath:  "/repos/o/r/commits/tags/v%231.0.0",
+			},
+			{
+				name:            "percent in tag",
+				tag:             "v%1.0.0",
+				wantReleasePath: "/repos/o/r/releases/tags/v%251.0.0",
+				wantCommitPath:  "/repos/o/r/commits/tags/v%251.0.0",
+			},
+			{
+				name:            "percent hex sequence in tag",
+				tag:             "v%41.0.0",
+				wantReleasePath: "/repos/o/r/releases/tags/v%2541.0.0",
+				wantCommitPath:  "/repos/o/r/commits/tags/v%2541.0.0",
+			},
+			{
+				name:            "slash-prefixed tag",
+				tag:             "pkg/v#1.0.0",
+				wantReleasePath: "/repos/o/r/releases/tags/pkg/v%231.0.0",
+				wantCommitPath:  "/repos/o/r/commits/tags/pkg/v%231.0.0",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a GitHub server asserting exact raw escaped paths for release and tag commit lookups
+				server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch {
+					case r.Method == http.MethodGet && r.URL.EscapedPath() == tc.wantReleasePath:
+						writeJSON(t, w, map[string]any{
+							"tag_name": tc.tag,
+							"name":     tc.tag,
+							"body":     "notes",
+							"html_url": "https://github.com/o/r/releases/tag/x",
+						})
+					case r.Method == http.MethodGet && r.URL.EscapedPath() == tc.wantCommitPath:
+						writeJSON(t, w, map[string]any{"sha": providerContractHeadSHA})
+					default:
+						fatalUnexpectedProviderRequest(t, "GitHub", r)
+					}
+				}))
+
+				p := newGitHubContractProvider(t, server)
+
+				// when: looking up the release by tag
+				rel, err := p.GetReleaseByTag(t.Context(), tc.tag)
+
+				// then: both endpoints receive escaped path segments and succeed
+				testastic.NoError(t, err)
+				testastic.Equal(t, tc.tag, rel.TagName)
+				testastic.Equal(t, providerContractHeadSHA, rel.CommitSHA)
+			})
+		}
+	})
+
+	t.Run("escapes special characters in branch head lookups while preserving slashes", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name     string
+			branch   string
+			wantPath string
+		}{
+			{name: "hash in branch", branch: "rel#1", wantPath: "/repos/o/r/commits/heads/rel%231"},
+			{name: "percent in branch", branch: "rel%1", wantPath: "/repos/o/r/commits/heads/rel%251"},
+			{
+				name:     "slash and hash in branch",
+				branch:   "release/v1#rc",
+				wantPath: "/repos/o/r/commits/heads/release/v1%23rc",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: a GitHub server checking the escaped commits/heads path
+				server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodGet && r.URL.EscapedPath() == tc.wantPath {
+						writeJSON(t, w, map[string]any{"sha": providerContractHeadSHA})
+
+						return
+					}
+
+					fatalUnexpectedProviderRequest(t, "GitHub", r)
+				}))
+
+				p := newGitHubContractProvider(t, server)
+
+				// when: resolving the branch head
+				sha, err := p.GetBranchHead(t.Context(), tc.branch)
+
+				// then: the escaped ref path resolves the commit SHA
+				testastic.NoError(t, err)
+				testastic.Equal(t, providerContractHeadSHA, sha)
+			})
+		}
+	})
+
+	t.Run("escapes special characters in reviewer collaborator checks", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a reviewer handle containing # and % checked before PR creation
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.EscapedPath() == "/repos/o/r/collaborators/user%231%25x" {
+				w.WriteHeader(http.StatusNotFound)
+				writeJSONFixture(t, w, "contracts/github/_shared/not_found.json")
+
+				return
+			}
+
+			fatalUnexpectedProviderRequest(t, "GitHub", r)
+		}))
+
+		p := newGitHubContractProvider(t, server)
+
+		// when: creating a release PR with that reviewer
+		_, err := p.CreateReleasePR(t.Context(), forge.ReleasePROptions{
+			Title:         "release",
+			Body:          "body",
+			BaseBranch:    providerContractBaseBranch,
+			ReleaseBranch: providerContractReleaseBranch,
+			Reviewers:     []string{"user#1%x"},
+		})
+
+		// then: the collaborator endpoint receives the escaped username
+		testastic.ErrorIs(t, err, forge.ErrReviewerNotFound)
+	})
+
+	for _, reviewer := range []string{".", ".."} {
+		t.Run("rejects dot-segment reviewer "+reviewer+" without a collaborator check", func(t *testing.T) {
+			t.Parallel()
+
+			// given: a GitHub server that must not receive any request
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				fatalUnexpectedProviderRequest(t, "GitHub", r)
+			}))
+
+			p := newGitHubContractProvider(t, server)
+
+			// when: creating a release PR with a reviewer that resolves to a URL path segment
+			_, err := p.CreateReleasePR(t.Context(), forge.ReleasePROptions{
+				Title:         "release",
+				Body:          "body",
+				BaseBranch:    providerContractBaseBranch,
+				ReleaseBranch: providerContractReleaseBranch,
+				Reviewers:     []string{reviewer},
+			})
+
+			// then: the reviewer is rejected as not found with reviewer diagnostics
+			testastic.ErrorIs(t, err, forge.ErrReviewerNotFound)
+
+			var reviewerErr *provider.ReviewerError
+			testastic.ErrorAs(t, err, &reviewerErr)
+			testastic.Equal(t, reviewer, reviewerErr.Reviewer)
+		})
+	}
+}
