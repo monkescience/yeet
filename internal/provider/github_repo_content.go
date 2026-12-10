@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -45,12 +46,32 @@ func (g *GitHub) GetFile(ctx context.Context, branch, path string) (string, erro
 		return "", fmt.Errorf("%w: %s", forge.ErrFileNotFound, path)
 	}
 
+	sha := strings.TrimSpace(content.GetSHA())
+	if strings.EqualFold(content.GetEncoding(), "none") && sha != "" {
+		return g.getFileBlob(ctx, branch, path, sha)
+	}
+
 	decoded, err := content.GetContent()
 	if err != nil {
 		return "", fmt.Errorf("decode file %s on branch %s: %w", path, branch, err)
 	}
 
 	return decoded, nil
+}
+
+func (g *GitHub) getFileBlob(ctx context.Context, branch, path, sha string) (string, error) {
+	g.logger.DebugContext(ctx, "reading large file blob",
+		slog.String("path", path),
+		slog.String("ref", branch),
+		slog.String("sha", sha),
+	)
+
+	blob, _, err := g.client.Git.GetBlobRaw(ctx, g.repo.Owner, g.repo.Name, url.PathEscape(sha))
+	if err != nil {
+		return "", fmt.Errorf("get file blob %s (%s) on branch %s: %w", path, sha, branch, err)
+	}
+
+	return string(blob), nil
 }
 
 func (g *GitHub) UpdateFiles(

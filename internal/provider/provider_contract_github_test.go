@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -1595,4 +1596,109 @@ func TestGitHubUpdateFilesRejectsMissingExistingFile(t *testing.T) {
 		"create tree for branch release-main: find mode for existing file MISSING.txt: file not found",
 		err.Error(),
 	)
+}
+
+func TestGitHubGetFileLargeBlobFallback(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fetches raw git blob when contents encoding is none", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitHub Contents API returning encoding "none" for a file over 1 MB
+		const blobSHA = "0123456789abcdef0123456789abcdef01234567"
+
+		wantBody := "# Changelog\n\n" + strings.Repeat("- entry\n", 10)
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/contents/CHANGELOG.md":
+				testastic.Equal(t, providerContractBaseBranch, r.URL.Query().Get("ref"))
+				writeJSON(t, w, map[string]any{
+					"type":     "file",
+					"path":     "CHANGELOG.md",
+					"sha":      blobSHA,
+					"size":     1200000,
+					"encoding": "none",
+					"content":  "",
+				})
+			case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/blobs/"+blobSHA:
+				testastic.Equal(t, "application/vnd.github.v3.raw", r.Header.Get("Accept"))
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write([]byte(wantBody))
+			default:
+				fatalUnexpectedProviderRequest(t, "GitHub", r)
+			}
+		}))
+
+		p := newGitHubContractProvider(t, server)
+
+		// when: reading the large file
+		got, err := p.GetFile(t.Context(), providerContractBaseBranch, "CHANGELOG.md")
+
+		// then: GetFile falls back to the raw Git blobs API and returns its content
+		testastic.NoError(t, err)
+		testastic.Equal(t, wantBody, got)
+	})
+
+	t.Run("reports missing blob as a read failure instead of a missing file", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitHub Contents API returning encoding "none" whose blob is missing
+		const blobSHA = "0123456789abcdef0123456789abcdef01234567"
+
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/contents/CHANGELOG.md":
+				writeJSON(t, w, map[string]any{
+					"type":     "file",
+					"path":     "CHANGELOG.md",
+					"sha":      blobSHA,
+					"encoding": "none",
+					"content":  "",
+				})
+			case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/blobs/"+blobSHA:
+				w.WriteHeader(http.StatusNotFound)
+				writeJSONFixture(t, w, "contracts/github/_shared/not_found.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitHub", r)
+			}
+		}))
+
+		p := newGitHubContractProvider(t, server)
+
+		// when: reading the file
+		_, err := p.GetFile(t.Context(), providerContractBaseBranch, "CHANGELOG.md")
+
+		// then: the blob read error names the file and is not treated as a missing file
+		testastic.ErrorContains(t, err, "get file blob CHANGELOG.md")
+		testastic.False(t, errors.Is(err, forge.ErrFileNotFound))
+	})
+
+	t.Run("returns decode error when encoding is none without a blob SHA", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitHub Contents API returning encoding "none" and no blob SHA
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/contents/CHANGELOG.md" {
+				writeJSON(t, w, map[string]any{
+					"type":     "file",
+					"path":     "CHANGELOG.md",
+					"encoding": "none",
+					"content":  "",
+				})
+
+				return
+			}
+
+			fatalUnexpectedProviderRequest(t, "GitHub", r)
+		}))
+
+		p := newGitHubContractProvider(t, server)
+
+		// when: reading the file
+		_, err := p.GetFile(t.Context(), providerContractBaseBranch, "CHANGELOG.md")
+
+		// then: decoding fails explicitly without making a blob request
+		testastic.Error(t, err)
+		testastic.ErrorContains(t, err, "unsupported content encoding: none")
+	})
 }
