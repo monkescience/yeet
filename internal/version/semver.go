@@ -204,6 +204,19 @@ func semverPrereleaseAllowed(parsed *semver.Version, identifier string) bool {
 	return prereleaseAllowed(parsed.Prerelease(), identifier)
 }
 
+// PrereleaseIdentifiersOverlap reports whether two prerelease channel identifiers
+// match the same counter namespace and would collide when selecting or bumping tags.
+func PrereleaseIdentifiersOverlap(left, right string) bool {
+	left = strings.TrimSpace(left)
+	right = strings.TrimSpace(right)
+
+	if left == "" || right == "" {
+		return false
+	}
+
+	return prereleaseAllowed(left, right) || prereleaseAllowed(right, left)
+}
+
 func prereleaseAllowed(prerelease, identifier string) bool {
 	prerelease = strings.TrimSpace(prerelease)
 	if identifier == "" {

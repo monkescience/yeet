@@ -483,36 +483,61 @@ func validateReleaseChannels(channels map[string]ReleaseChannelConfig) error {
 
 		seenBranches[branch] = channelName
 
-		prerelease := strings.TrimSpace(channel.Prerelease)
-		if prerelease == "" {
-			return Invalidf("release.channels.%s.prerelease must not be empty", channelName)
-		}
-
-		err = version.ValidatePrereleaseIdentifier(prerelease)
+		err = validateReleaseChannelPrerelease(channelName, channel.Prerelease, seenPrereleaseIDs)
 		if err != nil {
-			return InvalidWithCausef(
-				err,
-				"release.channels.%s.prerelease %q must be a valid semver prerelease identifier: %s",
-				channelName,
-				prerelease,
-				validationReason(err),
-			)
+			return err
 		}
-
-		if otherChannel, exists := seenPrereleaseIDs[prerelease]; exists {
-			return Invalidf("release.channels.%s.prerelease %q duplicates release.channels.%s.prerelease", channelName,
-				prerelease,
-				otherChannel,
-			)
-		}
-
-		seenPrereleaseIDs[prerelease] = channelName
 
 		err = validateReleaseChannelChangelogFile(channelName, channel.ChangelogFile)
 		if err != nil {
 			return err
 		}
 	}
+
+	return nil
+}
+
+func validateReleaseChannelPrerelease(
+	channelName, rawPrerelease string,
+	seenPrereleaseIDs map[string]string,
+) error {
+	prerelease := strings.TrimSpace(rawPrerelease)
+	if prerelease == "" {
+		return Invalidf("release.channels.%s.prerelease must not be empty", channelName)
+	}
+
+	err := version.ValidatePrereleaseIdentifier(prerelease)
+	if err != nil {
+		return InvalidWithCausef(
+			err,
+			"release.channels.%s.prerelease %q must be a valid semver prerelease identifier: %s",
+			channelName,
+			prerelease,
+			validationReason(err),
+		)
+	}
+
+	if otherChannel, exists := seenPrereleaseIDs[prerelease]; exists {
+		return Invalidf("release.channels.%s.prerelease %q duplicates release.channels.%s.prerelease",
+			channelName,
+			prerelease,
+			otherChannel,
+		)
+	}
+
+	for _, otherID := range slices.Sorted(maps.Keys(seenPrereleaseIDs)) {
+		if version.PrereleaseIdentifiersOverlap(prerelease, otherID) {
+			return Invalidf(
+				"release.channels.%s.prerelease %q overlaps with release.channels.%s.prerelease %q",
+				channelName,
+				prerelease,
+				seenPrereleaseIDs[otherID],
+				otherID,
+			)
+		}
+	}
+
+	seenPrereleaseIDs[prerelease] = channelName
 
 	return nil
 }

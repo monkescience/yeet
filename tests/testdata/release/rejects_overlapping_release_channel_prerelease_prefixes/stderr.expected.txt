@@ -1,0 +1,1 @@
+ERROR invalid configuration: release.channels.beta1.prerelease "beta.1" overlaps with release.channels.beta.prerelease "beta" path={{anyString}}

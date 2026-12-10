@@ -127,6 +127,7 @@ release:
 ```
 
 - A channel uses its own changelog, such as `CHANGELOG.beta.md`. Single-target setups can set `changelog_file` instead.
+- Channel `prerelease` identifiers cannot overlap in counter namespace (`beta` with `beta.1` is rejected, while `beta` with `beta.next` is allowed).
 - Stable releases ignore prerelease tags.
 - yeet fails on branches that are neither `branch` nor a channel branch.
 - `yeet release --dry-run --channel beta` previews a channel from any checkout once the channel branch is fetched.

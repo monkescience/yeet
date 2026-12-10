@@ -1799,6 +1799,88 @@ func TestValidate(t *testing.T) {
 		)
 	})
 
+	t.Run("release channels with overlapping dotted prerelease prefixes fail", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name     string
+			channels map[string]config.ReleaseChannelConfig
+			want     string
+		}{
+			{
+				name: "numeric suffix collides with counter continuation",
+				channels: map[string]config.ReleaseChannelConfig{
+					"beta":  {Branch: "beta", Prerelease: "beta"},
+					"beta1": {Branch: "beta1", Prerelease: "beta.1"},
+				},
+				want: "invalid config: release.channels.beta1.prerelease \"beta.1\" overlaps with " +
+					"release.channels.beta.prerelease \"beta\"",
+			},
+			{
+				name: "shorter prefix follows numeric suffix alphabetically",
+				channels: map[string]config.ReleaseChannelConfig{
+					"alpha": {Branch: "alpha", Prerelease: "beta.1"},
+					"zeta":  {Branch: "zeta", Prerelease: "beta"},
+				},
+				want: "invalid config: release.channels.zeta.prerelease \"beta\" overlaps with " +
+					"release.channels.alpha.prerelease \"beta.1\"",
+			},
+			{
+				name: "nested numeric suffix collides with numeric prerelease identifier",
+				channels: map[string]config.ReleaseChannelConfig{
+					"rc":     {Branch: "rc", Prerelease: "rc.1"},
+					"rcnext": {Branch: "rcnext", Prerelease: "rc.1.2"},
+				},
+				want: "invalid config: release.channels.rcnext.prerelease \"rc.1.2\" overlaps with " +
+					"release.channels.rc.prerelease \"rc.1\"",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// given: two channels whose prerelease identifiers share a counter namespace
+				cfg := config.Default()
+				cfg.Targets = map[string]config.Target{
+					"app": {Type: config.TargetTypePath, Path: ".", TagPrefix: "v"},
+				}
+				cfg.Release.Channels = tc.channels
+
+				// when: validating
+				err := cfg.Validate()
+
+				// then: overlapping prerelease identifiers are rejected
+				testastic.Error(t, err)
+				testastic.ErrorIs(t, err, config.ErrInvalidConfig)
+				testastic.Equal(t, tc.want, err.Error())
+			})
+		}
+	})
+
+	t.Run("release channels with non-colliding shared prefixes succeed", func(t *testing.T) {
+		t.Parallel()
+
+		// given: channels sharing non-numeric dotted suffixes, multi-segment numeric suffixes, or hyphenated names
+		cfg := config.Default()
+		cfg.Targets = map[string]config.Target{
+			"app": {Type: config.TargetTypePath, Path: ".", TagPrefix: "v"},
+		}
+		cfg.Release.Channels = map[string]config.ReleaseChannelConfig{
+			"beta":     {Branch: "beta", Prerelease: "beta"},
+			"next":     {Branch: "next", Prerelease: "beta.next"},
+			"nested":   {Branch: "nested", Prerelease: "beta.1.2"},
+			"beta2":    {Branch: "beta2", Prerelease: "beta2"},
+			"betanext": {Branch: "beta-next", Prerelease: "beta-next"},
+		}
+
+		// when: validating
+		err := cfg.Validate()
+
+		// then: non-colliding identifiers succeed
+		testastic.NoError(t, err)
+	})
+
 	t.Run("release channel branch must not duplicate stable branch", func(t *testing.T) {
 		t.Parallel()
 

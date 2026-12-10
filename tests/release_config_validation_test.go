@@ -204,6 +204,32 @@ func TestReleaseConfigValidation(t *testing.T) {
 		)
 	})
 
+	t.Run("rejects overlapping release channel prerelease prefixes", func(t *testing.T) {
+		t.Parallel()
+
+		// given: two prerelease channels whose identifiers overlap on a dotted prefix
+		configPath := absoluteTestFile(
+			t,
+			"testdata/release/"+
+				"rejects_overlapping_release_channel_prerelease_prefixes/input.yaml",
+		)
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunEnv("GITHUB_REF_NAME=main"),
+		)
+
+		// then: yeet exits 1 and names both overlapping prerelease identifiers
+		testastic.Equal(t, 1, result.ExitCode)
+		testastic.AssertFile(
+			t,
+			"testdata/release/"+
+				"rejects_overlapping_release_channel_prerelease_prefixes/stderr.expected.txt",
+			result.Stderr,
+		)
+	})
+
 	t.Run("rejects invalid release channel prerelease identifier", func(t *testing.T) {
 		t.Parallel()
 

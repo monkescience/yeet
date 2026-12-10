@@ -399,3 +399,40 @@ func TestSemVerInitialVersion(t *testing.T) {
 	// then: returns 0.0.0
 	testastic.Equal(t, "0.0.0", v)
 }
+
+func TestPrereleaseIdentifiersOverlap(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		left  string
+		right string
+		want  bool
+	}{
+		{name: "left empty", left: "", right: "beta", want: false},
+		{name: "right empty", left: "beta", right: "", want: false},
+		{name: "both empty", left: " ", right: "\t", want: false},
+		{name: "identical identifiers", left: "beta", right: "beta", want: true},
+		{name: "trimmed identical identifiers", left: " beta ", right: "beta", want: true},
+		{name: "single numeric suffix", left: "beta", right: "beta.1", want: true},
+		{name: "reversed numeric suffix", left: "beta.1", right: "beta", want: true},
+		{name: "nested numeric suffix", left: "rc.1", right: "rc.1.2", want: true},
+		{name: "zero counter suffix does not collide", left: "beta", right: "beta.0", want: false},
+		{name: "multi-segment numeric suffix does not collide", left: "beta", right: "beta.1.2", want: false},
+		{name: "non-numeric dotted suffix does not collide", left: "beta", right: "beta.next", want: false},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: two prerelease channel identifiers
+
+			// when: checking whether their counter namespaces overlap
+			got := version.PrereleaseIdentifiersOverlap(testCase.left, testCase.right)
+
+			// then: only identifiers sharing a numeric counter namespace overlap
+			testastic.Equal(t, testCase.want, got)
+		})
+	}
+}
