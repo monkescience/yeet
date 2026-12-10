@@ -500,6 +500,12 @@ func TestGitLabMutationRequestsAreNotRetried(t *testing.T) {
 	var attempts atomic.Int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+
+			return
+		}
+
 		if r.Method == http.MethodPost {
 			attempts.Add(1)
 		}

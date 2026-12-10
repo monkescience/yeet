@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/monkescience/yeet/internal/forge"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -33,6 +34,10 @@ func (g *GitLab) GetReleaseByTag(ctx context.Context, tag string) (*forge.Releas
 }
 
 func (g *GitLab) CreateRelease(ctx context.Context, opts forge.ReleaseOptions) (*forge.Release, error) {
+	if strings.TrimSpace(opts.TagName) == "" {
+		return nil, forge.ErrEmptyTagName
+	}
+
 	ref := opts.Ref
 	if !isFullCommitSHA(ref) {
 		return nil, fmt.Errorf("create release: %w: %q", forge.ErrInvalidCommitSHA, ref)
@@ -42,6 +47,11 @@ func (g *GitLab) CreateRelease(ctx context.Context, opts forge.ReleaseOptions) (
 		slog.String("tag", opts.TagName),
 		slog.String("ref", ref),
 	)
+
+	err := g.verifyExistingTagCommit(ctx, opts.TagName, ref)
+	if err != nil {
+		return nil, err
+	}
 
 	releaseOptions := &gitlab.CreateReleaseOptions{
 		TagName:     new(opts.TagName),
@@ -69,6 +79,24 @@ func (g *GitLab) CreateRelease(ctx context.Context, opts forge.ReleaseOptions) (
 	}
 
 	return gitLabRelease(release, commitSHA), nil
+}
+
+func (g *GitLab) verifyExistingTagCommit(ctx context.Context, tagName, expectedCommitSHA string) error {
+	tag, _, err := g.client.Tags.GetTag(g.projectID, tagName, gitlab.WithContext(ctx))
+	if err != nil {
+		if errors.Is(err, gitlab.ErrNotFound) {
+			return nil
+		}
+
+		return fmt.Errorf("check tag %q: %w", tagName, err)
+	}
+
+	existingSHA := ""
+	if tag != nil && tag.Commit != nil {
+		existingSHA = tag.Commit.ID
+	}
+
+	return validateReleaseTagCommit(tagName, existingSHA, expectedCommitSHA)
 }
 
 func gitLabRelease(release *gitlab.Release, commitSHA string) *forge.Release {

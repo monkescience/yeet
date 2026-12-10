@@ -607,6 +607,14 @@ func handleGitLabAsyncMergeReleasePRContract(
 func handleGitLabCreateReleaseContract(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	t.Helper()
 
+	if r.Method == http.MethodGet && r.URL.EscapedPath() ==
+		"/api/v4/projects/o%2Fr/repository/tags/"+providerContractEscapedTag() {
+		w.WriteHeader(http.StatusNotFound)
+		writeJSONFixture(t, w, "contracts/gitlab/_shared/not_found.json")
+
+		return
+	}
+
 	if !isGitLabCreateReleaseRequest(r) {
 		fatalUnexpectedProviderRequest(t, "GitLab", r)
 
@@ -631,33 +639,213 @@ func handleGitLabCreateReleaseContract(t *testing.T, w http.ResponseWriter, r *h
 func TestGitLabCreateReleaseRejectsConflictingCommit(t *testing.T) {
 	t.Parallel()
 
-	// given: GitLab creates a release for a pre-existing tag at another commit
-	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isGitLabCreateReleaseRequest(r) {
-			fatalUnexpectedProviderRequest(t, "GitLab", r)
+	t.Run("rejects existing tag at different commit before creating release", func(t *testing.T) {
+		t.Parallel()
 
-			return
-		}
+		// given: GitLab reports the tag already exists on another commit
+		var createCalls atomic.Int32
 
-		writeJSON(t, w, map[string]any{
-			"tag_name": providerContractTag,
-			"commit":   map[string]any{"id": providerContractTagCommitSHA},
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() ==
+				"/api/v4/projects/o%2Fr/repository/tags/"+providerContractEscapedTag():
+				writeJSON(t, w, map[string]any{
+					"name":   providerContractTag,
+					"commit": map[string]any{"id": providerContractTagCommitSHA},
+				})
+			case isGitLabCreateReleaseRequest(r):
+				createCalls.Add(1)
+				writeJSONFixture(t, w, "contracts/gitlab/create_release/release.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: creating the release for the expected branch-head commit
+		release, err := p.CreateRelease(t.Context(), forge.ReleaseOptions{
+			TagName: providerContractTag,
+			Ref:     providerContractHeadSHA,
+			Name:    providerContractTag,
+			Body:    "release notes",
 		})
-	}))
 
-	p := newGitLabContractProvider(t, server)
-
-	// when: creating the release for the expected branch-head commit
-	release, err := p.CreateRelease(context.Background(), forge.ReleaseOptions{
-		TagName: providerContractTag,
-		Ref:     providerContractHeadSHA,
-		Name:    providerContractTag,
-		Body:    "release notes",
+		// then: the mismatch is rejected without calling POST /releases
+		testastic.ErrorIs(t, err, forge.ErrReleaseTagMismatch)
+		testastic.Nil(t, release)
+		testastic.Equal(t, int32(0), createCalls.Load())
 	})
 
-	// then: the conflicting tag target is rejected
-	testastic.ErrorIs(t, err, forge.ErrReleaseTagMismatch)
-	testastic.Nil(t, release)
+	t.Run("rejects existing non-commit tag before creating release", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitLab reports the tag already exists with commit: null
+		var createCalls atomic.Int32
+
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() ==
+				"/api/v4/projects/o%2Fr/repository/tags/"+providerContractEscapedTag():
+				writeJSON(t, w, map[string]any{
+					"name":   providerContractTag,
+					"commit": nil,
+				})
+			case isGitLabCreateReleaseRequest(r):
+				createCalls.Add(1)
+				writeJSONFixture(t, w, "contracts/gitlab/create_release/release.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: creating the release
+		release, err := p.CreateRelease(t.Context(), forge.ReleaseOptions{
+			TagName: providerContractTag,
+			Ref:     providerContractHeadSHA,
+			Name:    providerContractTag,
+			Body:    "release notes",
+		})
+
+		// then: the mismatch is rejected without calling POST /releases
+		testastic.ErrorIs(t, err, forge.ErrReleaseTagMismatch)
+		testastic.Nil(t, release)
+		testastic.Equal(t, int32(0), createCalls.Load())
+	})
+
+	t.Run("allows existing tag pointing to expected commit", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitLab reports the tag already exists at the expected commit
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() ==
+				"/api/v4/projects/o%2Fr/repository/tags/"+providerContractEscapedTag():
+				writeJSON(t, w, map[string]any{
+					"name":   providerContractTag,
+					"commit": map[string]any{"id": providerContractHeadSHA},
+				})
+			case isGitLabCreateReleaseRequest(r):
+				writeJSONFixture(t, w, "contracts/gitlab/create_release/release.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: creating the release
+		release, err := p.CreateRelease(t.Context(), forge.ReleaseOptions{
+			TagName: providerContractTag,
+			Ref:     providerContractHeadSHA,
+			Name:    providerContractTag,
+			Body:    "release notes",
+		})
+
+		// then: release creation succeeds
+		testastic.NoError(t, err)
+		testastic.Equal(t, providerContractHeadSHA, release.CommitSHA)
+	})
+
+	t.Run("rejects conflicting commit created concurrently after tag preflight", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitLab reports no tag during preflight but creates the release against another commit
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() ==
+				"/api/v4/projects/o%2Fr/repository/tags/"+providerContractEscapedTag():
+				w.WriteHeader(http.StatusNotFound)
+				writeJSONFixture(t, w, "contracts/gitlab/_shared/not_found.json")
+			case isGitLabCreateReleaseRequest(r):
+				writeJSON(t, w, map[string]any{
+					"tag_name": providerContractTag,
+					"commit":   map[string]any{"id": providerContractTagCommitSHA},
+				})
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: creating the release for the expected branch-head commit
+		release, err := p.CreateRelease(t.Context(), forge.ReleaseOptions{
+			TagName: providerContractTag,
+			Ref:     providerContractHeadSHA,
+			Name:    providerContractTag,
+			Body:    "release notes",
+		})
+
+		// then: the post-create check still rejects the conflicting tag target
+		testastic.ErrorIs(t, err, forge.ErrReleaseTagMismatch)
+		testastic.Nil(t, release)
+	})
+
+	t.Run("rejects blank tag name before querying tags", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a GitLab server that fails if any HTTP request is made
+		var requests atomic.Int32
+
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests.Add(1)
+			fatalUnexpectedProviderRequest(t, "GitLab", r)
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: creating a release with a blank tag name
+		release, err := p.CreateRelease(t.Context(), forge.ReleaseOptions{
+			TagName: "   ",
+			Ref:     providerContractHeadSHA,
+			Name:    "blank",
+			Body:    "release notes",
+		})
+
+		// then: empty-tag validation aborts before any provider call
+		testastic.ErrorIs(t, err, forge.ErrEmptyTagName)
+		testastic.Nil(t, release)
+		testastic.Equal(t, int32(0), requests.Load())
+	})
+
+	t.Run("aborts when preflight tag lookup returns non-404 error", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitLab returns HTTP 500 when checking whether the tag exists
+		var createCalls atomic.Int32
+
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.EscapedPath() ==
+				"/api/v4/projects/o%2Fr/repository/tags/"+providerContractEscapedTag():
+				w.WriteHeader(http.StatusInternalServerError)
+				writeJSON(t, w, map[string]any{"message": "internal error"})
+			case isGitLabCreateReleaseRequest(r):
+				createCalls.Add(1)
+				writeJSONFixture(t, w, "contracts/gitlab/create_release/release.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: creating the release
+		release, err := p.CreateRelease(t.Context(), forge.ReleaseOptions{
+			TagName: providerContractTag,
+			Ref:     providerContractHeadSHA,
+			Name:    providerContractTag,
+			Body:    "release notes",
+		})
+
+		// then: preflight error aborts release creation without calling POST /releases
+		testastic.Error(t, err)
+		testastic.Nil(t, release)
+		testastic.Equal(t, int32(0), createCalls.Load())
+	})
 }
 
 func TestGitLabIsAncestorReportsUnrelatedHistoriesAsNoAncestor(t *testing.T) {
