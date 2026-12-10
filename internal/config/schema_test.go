@@ -408,3 +408,121 @@ func TestSchemaDirective(t *testing.T) {
 		got,
 	)
 }
+
+func TestSchemaExplainsNonStringMapKeys(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "numeric target key",
+			input: "targets:\n  2048:\n    type: path\n    path: .\n    tag_prefix: v\n",
+			want: "invalid config: targets contains non-string key 2048 " +
+				"(YAML map keys must be strings, quote it as \"2048\")",
+		},
+		{
+			name:  "boolean target key",
+			input: "targets:\n  true:\n    type: path\n    path: .\n    tag_prefix: v\n",
+			want: "invalid config: targets contains non-string key true " +
+				"(YAML map keys must be strings, quote it as \"true\")",
+		},
+		{
+			name:  "null channel key",
+			input: "release:\n  channels:\n    null:\n      branch: beta\n      prerelease: beta\n" + schemaTestTarget,
+			want: "invalid config: release.channels contains non-string key null " +
+				"(YAML map keys must be strings, quote it as \"null\")",
+		},
+		{
+			name:  "hex numeric target key preserves source text",
+			input: "targets:\n  0x1F:\n    type: path\n    path: .\n    tag_prefix: v\n",
+			want: "invalid config: targets contains non-string key 0x1F " +
+				"(YAML map keys must be strings, quote it as \"0x1F\")",
+		},
+		{
+			name:  "capitalized boolean target key preserves source text",
+			input: "targets:\n  False:\n    type: path\n    path: .\n    tag_prefix: v\n",
+			want: "invalid config: targets contains non-string key False " +
+				"(YAML map keys must be strings, quote it as \"False\")",
+		},
+		{
+			name:  "tilde null channel key preserves source text",
+			input: "release:\n  channels:\n    ~:\n      branch: beta\n      prerelease: beta\n" + schemaTestTarget,
+			want: "invalid config: release.channels contains non-string key ~ " +
+				"(YAML map keys must be strings, quote it as \"~\")",
+		},
+		{
+			name:  "scientific notation target key preserves source text",
+			input: "targets:\n  1e3:\n    type: path\n    path: .\n    tag_prefix: v\n",
+			want: "invalid config: targets contains non-string key 1e3 " +
+				"(YAML map keys must be strings, quote it as \"1e3\")",
+		},
+		{
+			name:  "multiple non-string keys",
+			input: "targets:\n  true:\n    type: path\n  2048:\n    type: path\n",
+			want: "invalid config: targets contains non-string keys 2048, true " +
+				"(YAML map keys must be strings, quote them as strings)",
+		},
+		{
+			name: "nested target changelog section float key",
+			input: "targets:\n  app:\n    type: path\n    path: .\n    tag_prefix: v\n" +
+				"    changelog:\n      sections:\n        1.0: Releases\n",
+			want: "invalid config: targets.app.changelog.sections contains non-string key 1.0 " +
+				"(YAML map keys must be strings, quote it as \"1.0\")",
+		},
+		{
+			name: "nested target changelog section timestamp key",
+			input: "targets:\n  app:\n    type: path\n    path: .\n    tag_prefix: v\n" +
+				"    changelog:\n      sections:\n        2026-01-01: Releases\n",
+			want: "invalid config: targets.app.changelog.sections contains non-string key 2026-01-01 " +
+				"(YAML map keys must be strings, quote it as \"2026-01-01\")",
+		},
+		{
+			name:  "root level non-string key",
+			input: "2048: value\n" + schemaTestTarget,
+			want: "invalid config: config contains non-string key 2048 " +
+				"(YAML map keys must be strings, quote it as \"2048\")",
+		},
+		{
+			name:  "non-map wrong type keeps schema fallback",
+			input: "release: []\n" + schemaTestTarget,
+			want:  "invalid config: release does not match the config schema",
+		},
+		{
+			name:  "non-object field with non-string map key keeps schema fallback",
+			input: "branch:\n  1: x\n" + schemaTestTarget,
+			want:  "invalid config: branch does not match the config schema",
+		},
+		{
+			name:  "version_files object entry with non-string key explains key",
+			input: "version_files:\n  - 1: x\n" + schemaTestTarget,
+			want: "invalid config: version_files[0] contains non-string key 1 " +
+				"(YAML map keys must be strings, quote it as \"1\")",
+		},
+		{
+			name: "merged and direct non-string keys are both reported",
+			input: "targets:\n  <<:\n    1.0:\n      type: path\n      path: .\n      tag_prefix: v\n" +
+				"  2048:\n    type: path\n    path: .\n    tag_prefix: v\n",
+			want: "invalid config: targets contains non-string keys 1.0, 2048 " +
+				"(YAML map keys must be strings, quote them as strings)",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a config whose YAML map keys or container types do not match string-keyed objects
+
+			// when: parsing the config
+			_, err := parse([]byte(tc.input))
+
+			// then: the validation error explains how to fix non-string map keys without changing other type errors
+			testastic.Error(t, err)
+			testastic.ErrorIs(t, err, ErrInvalidConfig)
+			testastic.Equal(t, tc.want, err.Error())
+		})
+	}
+}

@@ -1,0 +1,13 @@
+provider: github
+branch: main
+release:
+  <<:
+    channels:
+      1.0:
+        branch: beta
+        prerelease: beta
+targets:
+  app:
+    type: path
+    path: .
+    tag_prefix: v

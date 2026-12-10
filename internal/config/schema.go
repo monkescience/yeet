@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,32 +12,49 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
+	"go.yaml.in/yaml/v4"
 
 	yeet "github.com/monkescience/yeet"
 )
 
 const schemaID = "https://raw.githubusercontent.com/monkescience/yeet/main/yeet.schema.json"
 
-var compiledSchema = sync.OnceValues(func() (*jsonschema.Schema, error) {
+type loadedSchema struct {
+	schema   *jsonschema.Schema
+	document map[string]any
+}
+
+var loadedConfigSchema = sync.OnceValues(func() (loadedSchema, error) {
 	document, err := jsonschema.UnmarshalJSON(bytes.NewReader(yeet.ConfigSchema))
 	if err != nil {
-		return nil, fmt.Errorf("decode embedded config schema: %w", err)
+		return loadedSchema{}, fmt.Errorf("decode embedded config schema: %w", err)
 	}
 
 	compiler := jsonschema.NewCompiler()
 
 	err = compiler.AddResource(schemaID, document)
 	if err != nil {
-		return nil, fmt.Errorf("register embedded config schema: %w", err)
+		return loadedSchema{}, fmt.Errorf("register embedded config schema: %w", err)
 	}
 
 	schema, err := compiler.Compile(schemaID)
 	if err != nil {
-		return nil, fmt.Errorf("compile embedded config schema: %w", err)
+		return loadedSchema{}, fmt.Errorf("compile embedded config schema: %w", err)
 	}
 
-	return schema, nil
+	rootDoc, _ := document.(map[string]any)
+
+	return loadedSchema{schema: schema, document: rootDoc}, nil
 })
+
+func compiledSchema() (*jsonschema.Schema, error) {
+	loaded, err := loadedConfigSchema()
+	if err != nil {
+		return nil, err
+	}
+
+	return loaded.schema, nil
+}
 
 type schemaNode struct {
 	location  []string
@@ -44,19 +62,20 @@ type schemaNode struct {
 }
 
 type violation struct {
-	location []string
-	keyword  string
-	detail   jsonschema.ErrorKind
-	value    any
+	location  []string
+	schemaURL string
+	keyword   string
+	detail    jsonschema.ErrorKind
+	value     any
 }
 
-func validateAgainstSchema(instance any) error {
-	schema, err := compiledSchema()
+func validateAgainstSchema(instance any, doc *yaml.Node) error {
+	loaded, err := loadedConfigSchema()
 	if err != nil {
 		return err
 	}
 
-	err = schema.Validate(instance)
+	err = loaded.schema.Validate(instance)
 	if err == nil {
 		return nil
 	}
@@ -73,10 +92,10 @@ func validateAgainstSchema(instance any) error {
 
 	primary, deferred := splitAdditionalPropertyViolations(violations)
 	if len(primary) > 0 {
-		return Invalidf("%s", describeViolations(primary))
+		return Invalidf("%s", describeViolations(primary, doc, loaded.document))
 	}
 
-	return deferredValidationError(describeViolations(deferred))
+	return deferredValidationError(describeViolations(deferred, doc, loaded.document))
 }
 
 func splitAdditionalPropertyViolations(violations []violation) ([]violation, []violation) {
@@ -150,10 +169,11 @@ func leafViolations(node *jsonschema.ValidationError, instance any, parent schem
 		return missing
 	default:
 		return []violation{{
-			location: node.InstanceLocation,
-			keyword:  keywordOf(node.ErrorKind),
-			detail:   node.ErrorKind,
-			value:    valueAt(instance, node.InstanceLocation),
+			location:  node.InstanceLocation,
+			schemaURL: node.SchemaURL,
+			keyword:   keywordOf(node.ErrorKind),
+			detail:    node.ErrorKind,
+			value:     valueAt(instance, node.InstanceLocation),
 		}}
 	}
 }
@@ -249,7 +269,7 @@ func valueAt(instance any, location []string) any {
 	return current
 }
 
-func describeViolations(violations []violation) string {
+func describeViolations(violations []violation, doc *yaml.Node, schemaDoc map[string]any) string {
 	slices.SortStableFunc(violations, func(left, right violation) int {
 		return slices.Compare(left.location, right.location)
 	})
@@ -266,5 +286,133 @@ func describeViolations(violations []violation) string {
 		return additionalPropertiesMessage(violations[0])
 	}
 
+	if invalidValue, isInvalidValue := violations[0].detail.(*kind.InvalidJsonValue); isInvalidValue {
+		rawMap, isNonStringMap := invalidValue.Value.(map[any]any)
+		if isNonStringMap && schemaLocationAllowsObject(schemaDoc, violations[0].schemaURL) {
+			return nonStringMapKeysMessage(violations[0].location, rawMap, doc)
+		}
+	}
+
 	return fallbackMessage(violations[0])
+}
+
+func schemaLocationAllowsObject(schemaDoc map[string]any, schemaURL string) bool {
+	subschema := resolveSchemaPointer(schemaDoc, schemaFragment(schemaURL))
+	if subschema == nil {
+		return false
+	}
+
+	return schemaNodeAllowsObject(schemaDoc, subschema, make(map[string]struct{}))
+}
+
+func schemaFragment(rawURL string) string {
+	_, fragment, hasFragment := strings.Cut(rawURL, "#")
+	if !hasFragment {
+		return ""
+	}
+
+	return fragment
+}
+
+func resolveSchemaPointer(root map[string]any, pointer string) map[string]any {
+	if root == nil {
+		return nil
+	}
+
+	if pointer == "" || pointer == "/" {
+		return root
+	}
+
+	var current any = root
+
+	for token := range strings.SplitSeq(strings.TrimPrefix(pointer, "/"), "/") {
+		decoded := decodeJSONPointerToken(token)
+
+		switch typed := current.(type) {
+		case map[string]any:
+			next, exists := typed[decoded]
+			if !exists {
+				return nil
+			}
+
+			current = next
+		case []any:
+			index, err := strconv.Atoi(decoded)
+			if err != nil || index < 0 || index >= len(typed) {
+				return nil
+			}
+
+			current = typed[index]
+		default:
+			return nil
+		}
+	}
+
+	result, _ := current.(map[string]any)
+
+	return result
+}
+
+func decodeJSONPointerToken(token string) string {
+	unescaped, err := url.PathUnescape(token)
+	if err == nil {
+		token = unescaped
+	}
+
+	token = strings.ReplaceAll(token, "~1", "/")
+
+	return strings.ReplaceAll(token, "~0", "~")
+}
+
+func schemaNodeAllowsObject(
+	schemaDoc map[string]any,
+	node map[string]any,
+	visited map[string]struct{},
+) bool {
+	if node == nil {
+		return false
+	}
+
+	if ref, ok := node["$ref"].(string); ok {
+		if fragment, isLocal := strings.CutPrefix(ref, "#"); isLocal {
+			if _, seen := visited[fragment]; seen {
+				return false
+			}
+
+			visited[fragment] = struct{}{}
+
+			return schemaNodeAllowsObject(schemaDoc, resolveSchemaPointer(schemaDoc, fragment), visited)
+		}
+	}
+
+	if schemaTypeAllowsObject(node["type"]) {
+		return true
+	}
+
+	for _, keyword := range []string{"oneOf", "anyOf"} {
+		branches, ok := node[keyword].([]any)
+		if !ok {
+			continue
+		}
+
+		for _, rawBranch := range branches {
+			branch, isMap := rawBranch.(map[string]any)
+			if isMap && schemaNodeAllowsObject(schemaDoc, branch, visited) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func schemaTypeAllowsObject(rawType any) bool {
+	switch typed := rawType.(type) {
+	case string:
+		return typed == "object"
+	case []any:
+		return slices.Contains(typed, any("object"))
+	default:
+		return false
+	}
 }

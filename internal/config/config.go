@@ -325,14 +325,22 @@ func loadFile(ctx context.Context, path string, logLoad bool) (*Config, error) {
 }
 
 func parse(data []byte) (*Config, error) {
-	var instance any
+	var doc yaml.Node
 
-	err := yaml.Unmarshal(data, &instance)
+	err := yaml.Unmarshal(data, &doc)
 	if err != nil {
 		return nil, InvalidWithCausef(err, "%s", describeDecodeFailure(err))
 	}
 
-	err = validateAgainstSchema(instance)
+	var instance any
+	if doc.Kind != 0 {
+		err = doc.Decode(&instance)
+		if err != nil {
+			return nil, InvalidWithCausef(err, "%s", describeDecodeFailure(err))
+		}
+	}
+
+	err = validateAgainstSchema(instance, &doc)
 
 	var deferredValidationErr *ValidationError
 	if err != nil {

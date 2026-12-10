@@ -10,6 +10,7 @@ import (
 	"github.com/monkescience/yeet/internal/versionfile"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
+	"go.yaml.in/yaml/v4"
 )
 
 type schemaRule struct {
@@ -38,6 +39,8 @@ const (
 	releaseNode = "release"
 
 	versionFileEntryDepth = 2
+
+	yamlMergeTag = "!!merge"
 )
 
 var schemaRules = slices.Concat(
@@ -454,6 +457,280 @@ func fallbackMessage(found violation) string {
 	}
 
 	return indexed(found.location) + " does not match the config schema"
+}
+
+type nonStringMapKey struct {
+	text  string
+	exact bool
+}
+
+func nonStringMapKeysMessage(location []string, rawMap map[any]any, doc *yaml.Node) string {
+	entries := nonStringYAMLMapKeys(doc, location)
+	if len(entries) == 0 {
+		entries = fallbackNonStringMapKeys(rawMap)
+	}
+
+	slices.SortFunc(entries, func(left, right nonStringMapKey) int {
+		return strings.Compare(left.text, right.text)
+	})
+
+	containerName := schemaContainer(location)
+	if len(entries) == 0 {
+		return containerName + " contains non-string keys (YAML map keys must be strings, quote them as strings)"
+	}
+
+	if len(entries) == 1 {
+		if entries[0].exact {
+			return fmt.Sprintf(
+				"%s contains non-string key %s (YAML map keys must be strings, quote it as %q)",
+				containerName,
+				entries[0].text,
+				entries[0].text,
+			)
+		}
+
+		return fmt.Sprintf(
+			"%s contains non-string key %s (YAML map keys must be strings, quote it as a string)",
+			containerName,
+			entries[0].text,
+		)
+	}
+
+	keys := make([]string, len(entries))
+	for index, entry := range entries {
+		keys[index] = entry.text
+	}
+
+	return fmt.Sprintf(
+		"%s contains non-string keys %s (YAML map keys must be strings, quote them as strings)",
+		containerName,
+		strings.Join(keys, ", "),
+	)
+}
+
+func nonStringYAMLMapKeys(doc *yaml.Node, location []string) []nonStringMapKey {
+	mapping := yamlNodeAt(doc, location)
+	if mapping == nil || mapping.Kind != yaml.MappingNode {
+		return nil
+	}
+
+	var keys []nonStringMapKey
+
+	if !collectNonStringYAMLMapKeys(
+		mapping,
+		make(map[*yaml.Node]struct{}),
+		make(map[string]struct{}),
+		&keys,
+	) {
+		return nil
+	}
+
+	return keys
+}
+
+func collectNonStringYAMLMapKeys(
+	mapping *yaml.Node,
+	visited map[*yaml.Node]struct{},
+	seen map[string]struct{},
+	keys *[]nonStringMapKey,
+) bool {
+	if mapping == nil || mapping.Kind != yaml.MappingNode {
+		return true
+	}
+
+	if _, ok := visited[mapping]; ok {
+		return true
+	}
+
+	visited[mapping] = struct{}{}
+
+	if !collectDirectNonStringYAMLMapKeys(mapping, seen, keys) {
+		return false
+	}
+
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		keyNode := resolveYAMLAlias(mapping.Content[i])
+		if keyNode == nil || keyNode.ShortTag() != yamlMergeTag {
+			continue
+		}
+
+		for _, source := range yamlMergeSources(mapping.Content[i+1]) {
+			if !collectNonStringYAMLMapKeys(source, visited, seen, keys) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func collectDirectNonStringYAMLMapKeys(
+	mapping *yaml.Node,
+	seen map[string]struct{},
+	keys *[]nonStringMapKey,
+) bool {
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		keyNode := resolveYAMLAlias(mapping.Content[i])
+		if keyNode == nil {
+			continue
+		}
+
+		if keyNode.Kind != yaml.ScalarNode {
+			return false
+		}
+
+		tag := keyNode.ShortTag()
+		if tag == yamlMergeTag {
+			continue
+		}
+
+		dedupe := tag + "\x00" + keyNode.Value
+		if _, exists := seen[dedupe]; exists {
+			continue
+		}
+
+		seen[dedupe] = struct{}{}
+
+		if tag == "!!str" {
+			continue
+		}
+
+		if keyNode.Value == "" {
+			*keys = append(*keys, nonStringMapKey{text: "null", exact: false})
+
+			continue
+		}
+
+		*keys = append(*keys, nonStringMapKey{text: keyNode.Value, exact: true})
+	}
+
+	return true
+}
+
+func yamlMergeSources(node *yaml.Node) []*yaml.Node {
+	merged := resolveYAMLAlias(node)
+	if merged == nil {
+		return nil
+	}
+
+	rawSources := []*yaml.Node{merged}
+	if merged.Kind == yaml.SequenceNode {
+		rawSources = merged.Content
+	}
+
+	sources := make([]*yaml.Node, 0, len(rawSources))
+	for _, rawSource := range rawSources {
+		source := resolveYAMLAlias(rawSource)
+		if source != nil && source.Kind == yaml.MappingNode {
+			sources = append(sources, source)
+		}
+	}
+
+	return sources
+}
+
+func fallbackNonStringMapKeys(rawMap map[any]any) []nonStringMapKey {
+	keys := make([]nonStringMapKey, 0, len(rawMap))
+
+	for key := range rawMap {
+		if _, isString := key.(string); isString {
+			continue
+		}
+
+		keys = append(keys, nonStringMapKey{text: formatNonStringMapKey(key), exact: false})
+	}
+
+	return keys
+}
+
+func yamlNodeAt(doc *yaml.Node, location []string) *yaml.Node {
+	if doc == nil || doc.Kind == 0 {
+		return nil
+	}
+
+	current := doc
+	if current.Kind == yaml.DocumentNode {
+		if len(current.Content) == 0 {
+			return nil
+		}
+
+		current = current.Content[0]
+	}
+
+	current = resolveYAMLAlias(current)
+
+	for _, segment := range location {
+		current = stepYAMLNode(current, segment)
+		if current == nil {
+			return nil
+		}
+	}
+
+	return current
+}
+
+func stepYAMLNode(node *yaml.Node, segment string) *yaml.Node {
+	if node == nil {
+		return nil
+	}
+
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			keyNode := resolveYAMLAlias(node.Content[i])
+			if keyNode != nil && keyNode.Kind == yaml.ScalarNode && keyNode.ShortTag() == "!!str" && keyNode.Value == segment {
+				return resolveYAMLAlias(node.Content[i+1])
+			}
+		}
+
+		return stepMergedYAMLNode(node, segment)
+	}
+
+	if node.Kind == yaml.SequenceNode {
+		index, err := strconv.Atoi(segment)
+		if err != nil || index < 0 || index >= len(node.Content) {
+			return nil
+		}
+
+		return resolveYAMLAlias(node.Content[index])
+	}
+
+	return nil
+}
+
+func stepMergedYAMLNode(node *yaml.Node, segment string) *yaml.Node {
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		keyNode := resolveYAMLAlias(node.Content[i])
+		if keyNode == nil || keyNode.ShortTag() != yamlMergeTag {
+			continue
+		}
+
+		for _, source := range yamlMergeSources(node.Content[i+1]) {
+			if value := stepYAMLNode(source, segment); value != nil {
+				return value
+			}
+		}
+	}
+
+	return nil
+}
+
+func resolveYAMLAlias(node *yaml.Node) *yaml.Node {
+	for node != nil && node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+
+	return node
+}
+
+func formatNonStringMapKey(key any) string {
+	switch typed := key.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return strconv.FormatBool(typed)
+	default:
+		return fmt.Sprint(key)
+	}
 }
 
 func additionalPropertiesMessage(found violation) string {

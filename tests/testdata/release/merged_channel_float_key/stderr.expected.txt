@@ -1,0 +1,1 @@
+ERROR invalid configuration: release.channels contains non-string key 1.0 (YAML map keys must be strings, quote it as "1.0") path={{anyString}}

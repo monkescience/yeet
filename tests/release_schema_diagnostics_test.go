@@ -28,6 +28,8 @@ func TestReleaseSchemaDiagnostics(t *testing.T) {
 		"negative_pr_body_max_length",
 		"release_node_wrong_type",
 		"release_channels_empty_key",
+		"numeric_target_key",
+		"merged_channel_float_key",
 		"empty_exclude_path",
 		"empty_minor_bump_type",
 	}
