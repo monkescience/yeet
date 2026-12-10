@@ -103,11 +103,12 @@ func releasePRLabelMismatch(reference, branch, pendingLabel string) error {
 }
 
 type labelDefinitions struct {
-	get        func(ctx context.Context, name string) error
-	create     func(ctx context.Context, name, color, description string) error
-	isNotFound func(err error) bool
-	cache      *labelDefinitionCache
-	normalize  func(name string) string
+	get             func(ctx context.Context, name string) error
+	create          func(ctx context.Context, name, color, description string) error
+	isNotFound      func(err error) bool
+	isAlreadyExists func(err error) bool
+	cache           *labelDefinitionCache
+	normalize       func(name string) string
 }
 
 type labelDefinitionCache struct {
@@ -230,7 +231,9 @@ func (d labelDefinitions) ensure(ctx context.Context, name, color, description s
 
 	err = d.create(ctx, name, color, description)
 	if err != nil {
-		return err
+		if d.isAlreadyExists == nil || !d.isAlreadyExists(err) {
+			return err
+		}
 	}
 
 	if d.cache != nil {

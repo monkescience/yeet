@@ -292,6 +292,41 @@ func TestLabelDefinitionCache(t *testing.T) {
 		testastic.Equal(t, 2, lookups)
 		testastic.Equal(t, 2, creations)
 	})
+
+	t.Run("treats already-exists race on creation as success and caches it", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a missing definition created concurrently before our create call finishes
+		notFoundErr := errors.New("not found")
+		alreadyExistsErr := errors.New("already exists")
+		lookups := 0
+		creations := 0
+		definitions := labelDefinitions{
+			get: func(context.Context, string) error {
+				lookups++
+
+				return notFoundErr
+			},
+			create: func(context.Context, string, string, string) error {
+				creations++
+
+				return alreadyExistsErr
+			},
+			isNotFound:      func(err error) bool { return errors.Is(err, notFoundErr) },
+			isAlreadyExists: func(err error) bool { return errors.Is(err, alreadyExistsErr) },
+			cache:           &labelDefinitionCache{},
+		}
+
+		// when: ensuring the definition twice
+		firstErr := definitions.ensure(t.Context(), "release", "ffffff", "release")
+		secondErr := definitions.ensure(t.Context(), "release", "ffffff", "release")
+
+		// then: the conflict succeeds and caches the label without repeating lookups
+		testastic.NoError(t, firstErr)
+		testastic.NoError(t, secondErr)
+		testastic.Equal(t, 1, lookups)
+		testastic.Equal(t, 1, creations)
+	})
 }
 
 func TestManagedLabelChangeMovesAnEmptyPullRequestThroughBothPhases(t *testing.T) {

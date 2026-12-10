@@ -1436,6 +1436,96 @@ func TestGitLabReleasePRStateTransitions(t *testing.T) {
 	})
 }
 
+func TestGitLabLabelCreateConflict(t *testing.T) {
+	t.Parallel()
+
+	t.Run("treats 409 already exists on create as success", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a GitLab label missing on GET that returns 409 Label already exists on POST
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.EscapedPath(), "/api/v4/projects/o%2Fr/labels/"):
+				if decodedPathTail(t, r) == testReleaseLabelPending {
+					w.WriteHeader(http.StatusNotFound)
+					writeJSONFixture(t, w, "contracts/gitlab/_shared/not_found.json")
+
+					return
+				}
+
+				writeJSON(t, w, map[string]any{"name": decodedPathTail(t, r)})
+			case r.Method == http.MethodPost && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/labels":
+				w.WriteHeader(http.StatusConflict)
+				writeJSON(t, w, map[string]any{"message": "Label already exists"})
+			case r.Method == http.MethodPut && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/merge_requests/12":
+				writeJSONFixture(t, w, "contracts/gitlab/release_pr_state_transitions/update.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: applying the pending release PR labels
+		err := p.SetReleasePRLabels(t.Context(), 12, defaultReleasePRLabels(), forge.ReleasePRPhasePending)
+
+		// then: the concurrent label creation succeeds
+		testastic.NoError(t, err)
+	})
+
+	t.Run("still fails on other label create errors", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a GitLab label creation rejected with 400 Bad Request
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.EscapedPath(), "/api/v4/projects/o%2Fr/labels/"):
+				w.WriteHeader(http.StatusNotFound)
+				writeJSONFixture(t, w, "contracts/gitlab/_shared/not_found.json")
+			case r.Method == http.MethodPost && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/labels":
+				w.WriteHeader(http.StatusBadRequest)
+				writeJSON(t, w, map[string]any{"message": "Color is invalid"})
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: applying the pending release PR labels
+		err := p.SetReleasePRLabels(t.Context(), 12, defaultReleasePRLabels(), forge.ReleasePRPhasePending)
+
+		// then: the failure is preserved
+		testastic.ErrorIs(t, err, forge.ErrReleasePRLabelsRejected)
+	})
+
+	t.Run("still fails on 409 conflict without already exists message", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a GitLab label creation rejected with 409 Resource locked
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.EscapedPath(), "/api/v4/projects/o%2Fr/labels/"):
+				w.WriteHeader(http.StatusNotFound)
+				writeJSONFixture(t, w, "contracts/gitlab/_shared/not_found.json")
+			case r.Method == http.MethodPost && r.URL.EscapedPath() == "/api/v4/projects/o%2Fr/labels":
+				w.WriteHeader(http.StatusConflict)
+				writeJSON(t, w, map[string]any{"message": "Resource locked"})
+			default:
+				fatalUnexpectedProviderRequest(t, "GitLab", r)
+			}
+		}))
+
+		p := newGitLabContractProvider(t, server)
+
+		// when: applying the pending release PR labels
+		err := p.SetReleasePRLabels(t.Context(), 12, defaultReleasePRLabels(), forge.ReleasePRPhasePending)
+
+		// then: non-duplicate 409 conflicts fail instead of being treated as success
+		testastic.ErrorIs(t, err, forge.ErrReleasePRLabelsRejected)
+	})
+}
+
 func TestGitLabMergeReleasePR(t *testing.T) {
 	t.Parallel()
 

@@ -2,9 +2,12 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -571,10 +574,22 @@ func (g *GitHub) labelDefinitions() labelDefinitions {
 
 			return nil
 		},
-		isNotFound: isGitHubNotFound,
-		cache:      &g.labels,
-		normalize:  strings.ToLower,
+		isNotFound:      isGitHubNotFound,
+		isAlreadyExists: isGitHubLabelAlreadyExists,
+		cache:           &g.labels,
+		normalize:       strings.ToLower,
 	}
+}
+
+func isGitHubLabelAlreadyExists(err error) bool {
+	ghErr, ok := errors.AsType[*github.ErrorResponse](err)
+	if !ok || ghErr.Response == nil || ghErr.Response.StatusCode != http.StatusUnprocessableEntity {
+		return false
+	}
+
+	return slices.ContainsFunc(ghErr.Errors, func(item github.Error) bool {
+		return strings.EqualFold(item.Code, "already_exists")
+	})
 }
 
 func (g *GitHub) addIssueLabels(ctx context.Context, number int, labels []string) error {

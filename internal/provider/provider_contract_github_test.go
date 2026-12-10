@@ -1391,6 +1391,87 @@ func TestGitHubKeepsTheOldLifecycleLabelWhenAttachingFails(t *testing.T) {
 	testastic.Equal(t, int32(0), removals.Load())
 }
 
+func TestGitHubLabelCreateConflict(t *testing.T) {
+	t.Parallel()
+
+	t.Run("treats 422 already_exists on create as success", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a label that appears missing on GET but is created concurrently before POST
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.EscapedPath(), "/repos/o/r/labels/"):
+				if decodedPathTail(t, r) == testReleaseLabelPending {
+					w.WriteHeader(http.StatusNotFound)
+					writeJSONFixture(t, w, "contracts/github/_shared/not_found.json")
+
+					return
+				}
+
+				writeJSON(t, w, map[string]any{"name": decodedPathTail(t, r)})
+			case r.Method == http.MethodPost && r.URL.Path == "/repos/o/r/labels":
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				writeJSON(t, w, map[string]any{
+					"message": "Validation Failed",
+					"errors": []map[string]any{{
+						"resource": "Label",
+						"code":     "already_exists",
+						"field":    "name",
+					}},
+				})
+			case r.Method == http.MethodPost && r.URL.Path == "/repos/o/r/issues/42/labels":
+				writeJSON(t, w, []map[string]any{{"name": testReleaseLabelPending}})
+			case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.EscapedPath(), "/repos/o/r/issues/42/labels/"):
+				w.WriteHeader(http.StatusNotFound)
+				writeJSONFixture(t, w, "contracts/github/_shared/not_found.json")
+			default:
+				fatalUnexpectedProviderRequest(t, "GitHub", r)
+			}
+		}))
+
+		p := newGitHubContractProvider(t, server)
+
+		// when: applying the pending release PR labels
+		err := p.SetReleasePRLabels(t.Context(), 42, defaultReleasePRLabels(), forge.ReleasePRPhasePending)
+
+		// then: the concurrent label creation succeeds
+		testastic.NoError(t, err)
+	})
+
+	t.Run("still fails on other 422 validation errors", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a label creation rejected with 422 invalid instead of already_exists
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.EscapedPath(), "/repos/o/r/labels/"):
+				w.WriteHeader(http.StatusNotFound)
+				writeJSONFixture(t, w, "contracts/github/_shared/not_found.json")
+			case r.Method == http.MethodPost && r.URL.Path == "/repos/o/r/labels":
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				writeJSON(t, w, map[string]any{
+					"message": "Validation Failed",
+					"errors": []map[string]any{{
+						"resource": "Label",
+						"code":     "invalid",
+						"field":    "color",
+					}},
+				})
+			default:
+				fatalUnexpectedProviderRequest(t, "GitHub", r)
+			}
+		}))
+
+		p := newGitHubContractProvider(t, server)
+
+		// when: applying the pending release PR labels
+		err := p.SetReleasePRLabels(t.Context(), 42, defaultReleasePRLabels(), forge.ReleasePRPhasePending)
+
+		// then: the validation failure is preserved
+		testastic.ErrorIs(t, err, forge.ErrReleasePRLabelsRejected)
+	})
+}
+
 func TestGitHubMergeReleasePR(t *testing.T) {
 	t.Parallel()
 

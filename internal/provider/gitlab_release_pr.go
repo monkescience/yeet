@@ -723,9 +723,21 @@ func (g *GitLab) labelDefinitions() labelDefinitions {
 
 			return nil
 		},
-		isNotFound: func(err error) bool { return errors.Is(err, gitlab.ErrNotFound) },
-		cache:      &g.labels,
+		isNotFound:      func(err error) bool { return errors.Is(err, gitlab.ErrNotFound) },
+		isAlreadyExists: isGitLabLabelAlreadyExists,
+		cache:           &g.labels,
 	}
+}
+
+func isGitLabLabelAlreadyExists(err error) bool {
+	glErr, ok := errors.AsType[*gitlab.ErrorResponse](err)
+	if !ok || !glErr.HasStatusCode(http.StatusConflict) {
+		return false
+	}
+
+	message := strings.TrimSpace(glErr.Message)
+
+	return message == "" || strings.Contains(strings.ToLower(message), "already exists")
 }
 
 func validateGitLabReleasePRLabels(labels forge.ReleasePRLabels) error {
