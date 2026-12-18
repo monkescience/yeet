@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.18.7](https://github.com/monkescience/yeet/compare/v0.18.6...v0.18.7) (2026-12-18)
+
+### Bug Fixes
+
+- **deps:** update module github.com/yuin/goldmark/v2 to v2.1.17 (#410) ([0132954](https://github.com/monkescience/yeet/commit/0132954c799b9998bc804ce6afab421bb5ba3eb3))
+- **deps:** update module gitlab.com/gitlab-org/api/client-go/v3 to v3.64.0 (#413) ([33b3349](https://github.com/monkescience/yeet/commit/33b3349ebb8ef7d3a75eb81921a38e8a6d37651c))
+
 ## [v0.18.6](https://github.com/monkescience/yeet/compare/v0.18.5...v0.18.6) (2026-12-10)
 
 ### Bug Fixes
