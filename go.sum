@@ -145,8 +145,8 @@ github.com/yuin/goldmark-emoji v1.0.5 h1:EMVWyCGPlXJfUXBXpuMu+ii3TIaxbVBnEX9uaDC
 github.com/yuin/goldmark-emoji v1.0.5/go.mod h1:tTkZEbwu5wkPmgTcitqddVxY9osFZiavD+r4AzQrh1U=
 github.com/yuin/goldmark/v2 v2.1.16 h1:MXvCVo+Cb2SVJ5cwJUzXetDjI7HECRJCkcqylEQtcJo=
 github.com/yuin/goldmark/v2 v2.1.16/go.mod h1:G6M4/qOFtfn01/o14BU1UR2Lo5N3S9Qo7xCuz/sHjGQ=
-gitlab.com/gitlab-org/api/client-go/v3 v3.61.1 h1:my4+e7uJtgd1N89ubSlmhcDyPpwnYXMw5Nwho5qRdkA=
-gitlab.com/gitlab-org/api/client-go/v3 v3.61.1/go.mod h1:Is/6fM43O2TplZsk87yWgTQmu+KtTlDGNyWyZf+3f2k=
+gitlab.com/gitlab-org/api/client-go/v3 v3.64.0 h1:AX/IGB4AeRnCK0Nhs/vHn8pN/0LOtbqHdRrfWv3b1lA=
+gitlab.com/gitlab-org/api/client-go/v3 v3.64.0/go.mod h1:JRH0Gln7L+cJ1yXdSTRKBKgdFUskvCog3Q5EpJBvh78=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
