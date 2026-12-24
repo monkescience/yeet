@@ -18,6 +18,7 @@ const (
 	azureKeyValue    = "value"
 	azureKeyObjectID = "objectId"
 	azureKeyResults  = "results"
+	azureKeyPushID   = "pushId"
 	keyCommits       = "commits"
 )
 

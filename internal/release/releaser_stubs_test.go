@@ -26,6 +26,8 @@ type testSourceDeps interface {
 	releaseFileProvider
 }
 
+const stubHeadSuffix = "-head-sha"
+
 type testReleaseSource struct {
 	versionHistoryProvider
 	files  releaseFileProvider
@@ -34,6 +36,10 @@ type testReleaseSource struct {
 
 func (s testReleaseSource) GetFile(ctx context.Context, path string) (string, error) {
 	return s.files.GetFile(ctx, s.branch, path)
+}
+
+func (s testReleaseSource) BaseSHA() string {
+	return s.branch + stubHeadSuffix
 }
 
 func sourceFromTestDeps(branch string, deps testSourceDeps) releaseSource {
@@ -576,7 +582,7 @@ func (s *releaseFileStub) GetFile(_ context.Context, branch, path string) (strin
 
 func (s *releaseFileStub) UpdateFiles(
 	_ context.Context,
-	branch, base string,
+	branch, baseSHA string,
 	files map[string]forge.FileUpdate,
 	message string,
 ) (string, error) {
@@ -593,7 +599,7 @@ func (s *releaseFileStub) UpdateFiles(
 		}
 	}
 
-	basePrefix := base + ":"
+	basePrefix := strings.TrimSuffix(baseSHA, stubHeadSuffix) + ":"
 
 	for key, content := range s.files {
 		if !strings.HasPrefix(key, basePrefix) {

@@ -76,20 +76,20 @@ func (g *GitHub) getFileBlob(ctx context.Context, branch, path, sha string) (str
 
 func (g *GitHub) UpdateFiles(
 	ctx context.Context,
-	branch, base string,
+	branch, baseSHA string,
 	files map[string]forge.FileUpdate,
 	message string,
 ) (string, error) {
 	g.logger.DebugContext(ctx, "updating files",
 		slog.String("branch", branch),
-		slog.String("base", base),
+		slog.String("base_sha", baseSHA),
 		slog.Int("files", len(files)),
 		slog.Bool("reset_to_base", true),
 	)
 
-	baseCommit, err := g.baseBranchCommit(ctx, base)
+	baseCommit, _, err := g.client.Git.GetCommit(ctx, g.repo.Owner, g.repo.Name, baseSHA)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("get base commit %s: %w", baseSHA, err)
 	}
 
 	tree, err := g.createTreeForFiles(ctx, baseCommit.GetTree().GetSHA(), files)
@@ -113,22 +113,6 @@ func (g *GitHub) UpdateFiles(
 	)
 
 	return newCommit.GetSHA(), nil
-}
-
-func (g *GitHub) baseBranchCommit(ctx context.Context, base string) (*github.Commit, error) {
-	baseRef, _, err := g.client.Git.GetRef(ctx, g.repo.Owner, g.repo.Name, "refs/heads/"+base)
-	if err != nil {
-		return nil, fmt.Errorf("get base ref %s: %w", base, err)
-	}
-
-	baseSHA := baseRef.GetObject().GetSHA()
-
-	baseCommit, _, err := g.client.Git.GetCommit(ctx, g.repo.Owner, g.repo.Name, baseSHA)
-	if err != nil {
-		return nil, fmt.Errorf("get base commit %s: %w", baseSHA, err)
-	}
-
-	return baseCommit, nil
 }
 
 func (g *GitHub) createTreeForFiles(

@@ -471,7 +471,7 @@ func registerAzureWrite(
 	mux.HandleFunc("POST "+repoAPI+"/refs", azureUpdateRefsHandler(opts, branchCreated))
 
 	mux.HandleFunc("POST "+repoAPI+"/pushes", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, map[string]any{"pushId": 1, keyCommits: []any{}})
+		writeJSON(w, map[string]any{azureKeyPushID: 1, keyCommits: []any{}})
 	})
 
 	mux.HandleFunc("POST "+repoAPI+"/annotatedTags", func(w http.ResponseWriter, _ *http.Request) {

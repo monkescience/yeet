@@ -256,6 +256,7 @@ const (
 	providerContractOlderTagCommitSHA                                        = "746167636f6d6d69743131300000000000000000"
 	providerContractOldestTag                                                = "v1.0.0"
 	providerContractOldestTagCommitSHA                                       = "746167636f6d6d69743130300000000000000000"
+	providerContractBaseSHA                                                  = "6261736573686100000000000000000000000000"
 	providerContractHeadSHA                                                  = "6865616473686100000000000000000000000000"
 	providerContractMergeSHA                                                 = "6d65726765736861000000000000000000000000"
 	providerContractReviewerAlice                                            = "alice"
@@ -871,7 +872,7 @@ func TestProviderContract(t *testing.T) {
 				pushedSHA, err := p.UpdateFiles(
 					context.Background(),
 					providerContractReleaseBranch,
-					providerContractBaseBranch,
+					providerContractBaseSHA,
 					map[string]forge.FileUpdate{
 						"CHANGELOG.md": {Content: "# Changelog\n", Exists: true},
 						"VERSION.txt":  {Content: "version=1.2.3\n"},

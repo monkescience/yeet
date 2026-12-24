@@ -68,7 +68,7 @@ func (u *releaseBranchUpdater) updateFiles(
 		}
 	}
 
-	pushedSHA, err := u.files.UpdateFiles(ctx, branch, r.run.baseBranch, files, commitSubject)
+	pushedSHA, err := u.files.UpdateFiles(ctx, branch, u.source.BaseSHA(), files, commitSubject)
 	if err != nil {
 		return "", operationFailed("update release branch", fmt.Errorf("update release branch files: %w", err))
 	}

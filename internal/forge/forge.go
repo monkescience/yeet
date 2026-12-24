@@ -118,7 +118,7 @@ type Provider interface {
 	PreflightReleasePRTagging(ctx context.Context, taggedLabel string) error
 	MaxPRBodyLength() int
 	GetFile(ctx context.Context, branch, path string) (string, error)
-	UpdateFiles(ctx context.Context, branch, base string, files map[string]FileUpdate, message string) (string, error)
+	UpdateFiles(ctx context.Context, branch, baseSHA string, files map[string]FileUpdate, message string) (string, error)
 	RepoURL() string
 	PathPrefix() string
 	CompareURL(fromRef, toRef string) string

@@ -35,11 +35,10 @@ func NewGitHubContentProvider(t *testing.T, content *RepoContent) forge.Provider
 }
 
 type gitHubContentState struct {
-	mu          sync.Mutex
-	branchBySHA map[string]string
-	trees       map[string]gitHubPendingTree
-	commits     map[string]gitHubPendingTree
-	next        int
+	mu      sync.Mutex
+	trees   map[string]gitHubPendingTree
+	commits map[string]gitHubPendingTree
+	next    int
 }
 
 type gitHubPendingTree struct {
@@ -52,9 +51,8 @@ func newGitHubContentHandler(t *testing.T, content *RepoContent) http.Handler {
 	t.Helper()
 
 	state := &gitHubContentState{
-		branchBySHA: map[string]string{},
-		trees:       map[string]gitHubPendingTree{},
-		commits:     map[string]gitHubPendingTree{},
+		trees:   map[string]gitHubPendingTree{},
+		commits: map[string]gitHubPendingTree{},
 	}
 
 	prefix := "/repos/" + ContentOwner + "/" + ContentRepo
@@ -66,9 +64,9 @@ func newGitHubContentHandler(t *testing.T, content *RepoContent) http.Handler {
 		case r.Method == http.MethodGet && strings.HasPrefix(path, prefix+"/contents/"):
 			gitHubContentFile(w, content, r.URL.Query().Get("ref"), strings.TrimPrefix(path, prefix+"/contents/"))
 		case r.Method == http.MethodGet && strings.HasPrefix(path, prefix+"/git/ref/heads/"):
-			gitHubContentRef(w, content, state, strings.TrimPrefix(path, prefix+"/git/ref/heads/"))
+			gitHubContentRef(w, content, strings.TrimPrefix(path, prefix+"/git/ref/heads/"))
 		case r.Method == http.MethodGet && strings.HasPrefix(path, prefix+"/git/commits/"):
-			gitHubContentCommitObject(w, state, strings.TrimPrefix(path, prefix+"/git/commits/"))
+			gitHubContentCommitObject(w, content, strings.TrimPrefix(path, prefix+"/git/commits/"))
 		case r.Method == http.MethodGet && strings.HasPrefix(path, prefix+"/git/trees/"):
 			gitHubContentTree(t, w, r, content, strings.TrimPrefix(path, prefix+"/git/trees/"))
 		case r.Method == http.MethodPost && path == prefix+"/git/trees":
@@ -133,7 +131,7 @@ func gitHubContentFile(w http.ResponseWriter, content *RepoContent, ref, path st
 	})
 }
 
-func gitHubContentRef(w http.ResponseWriter, content *RepoContent, state *gitHubContentState, branch string) {
+func gitHubContentRef(w http.ResponseWriter, content *RepoContent, branch string) {
 	tip, exists := content.tip(branch)
 	if !exists {
 		writeGitHubContentNotFound(w)
@@ -141,17 +139,16 @@ func gitHubContentRef(w http.ResponseWriter, content *RepoContent, state *gitHub
 		return
 	}
 
-	state.mu.Lock()
-	state.branchBySHA[tip] = branch
-	state.mu.Unlock()
-
 	writeGitHubContentRef(w, branch, tip)
 }
 
-func gitHubContentCommitObject(w http.ResponseWriter, state *gitHubContentState, sha string) {
-	state.mu.Lock()
-	branch := state.branchBySHA[sha]
-	state.mu.Unlock()
+func gitHubContentCommitObject(w http.ResponseWriter, content *RepoContent, sha string) {
+	branch, exists := content.branchAtTip(sha)
+	if !exists {
+		writeGitHubContentNotFound(w)
+
+		return
+	}
 
 	writeJSON(w, map[string]any{
 		githubKeySHA:   sha,
@@ -268,10 +265,6 @@ func gitHubContentApply(
 	state.mu.Unlock()
 
 	tip := content.commit(branch, pending.base, pending.message, pending.changes)
-
-	state.mu.Lock()
-	state.branchBySHA[tip] = branch
-	state.mu.Unlock()
 
 	writeGitHubContentRef(w, branch, tip)
 }

@@ -194,7 +194,7 @@ func azureContentPush(t *testing.T, w http.ResponseWriter, r *http.Request, cont
 	}
 
 	content.commit(branch, base, push.Commits[0].Comment, changes)
-	writeContentJSON(w, http.StatusOK, map[string]any{"pushId": 1})
+	writeContentJSON(w, http.StatusOK, map[string]any{azureKeyPushID: 1})
 }
 
 func azureContentChangeType(exists bool) string {

@@ -894,7 +894,7 @@ func handleGitLabUpdateFilesContract(t *testing.T, w http.ResponseWriter, r *htt
 		var request struct {
 			Branch        string `json:"branch"`
 			CommitMessage string `json:"commit_message"`
-			StartBranch   string `json:"start_branch"`
+			StartSHA      string `json:"start_sha"`
 			Force         bool   `json:"force"`
 			Actions       []struct {
 				Action   string `json:"action"`
@@ -903,7 +903,7 @@ func handleGitLabUpdateFilesContract(t *testing.T, w http.ResponseWriter, r *htt
 		}
 		decodeJSONRequest(t, r, &request)
 		testastic.Equal(t, providerContractReleaseBranch, request.Branch)
-		testastic.Equal(t, providerContractBaseBranch, request.StartBranch)
+		testastic.Equal(t, providerContractBaseSHA, request.StartSHA)
 		testastic.Equal(t, "chore: release v1.2.3", request.CommitMessage)
 		testastic.True(t, request.Force)
 		testastic.Equal(t, 2, len(request.Actions))
@@ -2022,11 +2022,11 @@ func TestGitLabUpdateFiles(t *testing.T) {
 
 	p := newGitLabContractProvider(t, server)
 
-	// when: two files are written onto the release branch off the base branch
+	// when: two files are written onto the release branch off the planned base commit
 	_, err := p.UpdateFiles(
 		context.Background(),
 		providerContractReleaseBranch,
-		providerContractBaseBranch,
+		providerContractBaseSHA,
 		map[string]forge.FileUpdate{
 			"VERSION.txt":  {Content: "version=1.2.3"},
 			"CHANGELOG.md": {Content: "# Changelog", Exists: true},
@@ -2034,7 +2034,7 @@ func TestGitLabUpdateFiles(t *testing.T) {
 		"chore: release 1.2.3",
 	)
 
-	// then: the branch, start branch, message, force flag, and file actions match the recorded contract
+	// then: the branch, start commit, message, force flag, and file actions match the recorded contract
 	testastic.NoError(t, err)
 }
 

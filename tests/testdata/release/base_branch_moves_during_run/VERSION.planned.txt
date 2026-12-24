@@ -1,0 +1,4 @@
+version=1.0.0 # x-yeet-version
+
+# Deployment settings
+replicas=1

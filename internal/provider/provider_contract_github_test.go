@@ -904,9 +904,7 @@ func handleGitHubUpdateFilesContract(t *testing.T, w http.ResponseWriter, r *htt
 	t.Helper()
 
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/ref/heads/main":
-		writeJSONFixture(t, w, "contracts/github/update_files/base_ref.json")
-	case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/commits/6261736572656673686100000000000000000000":
+	case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/commits/"+providerContractBaseSHA:
 		writeJSONFixture(t, w, "contracts/github/update_files/base_commit.json")
 	case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/trees/6261736574726565736861000000000000000000":
 		testastic.Equal(t, "1", r.URL.Query().Get("recursive"))
@@ -1542,11 +1540,9 @@ func TestGitHubMergeReleasePR(t *testing.T) {
 func TestGitHubUpdateFiles(t *testing.T) {
 	t.Parallel()
 
-	// given: a GitHub server exposing the base branch git data and accepting new objects
+	// given: a GitHub server exposing the base commit git data and accepting new objects
 	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/ref/heads/"+providerContractBaseBranch:
-			writeJSONFixture(t, w, "contracts/github/update_files_git_data/base_ref.json")
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/commits/"+gitHubBaseCommitSHA:
 			writeJSONFixture(t, w, "contracts/github/update_files_git_data/base_commit.json")
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/trees/6261736574726565736861000000000000000000":
@@ -1571,11 +1567,11 @@ func TestGitHubUpdateFiles(t *testing.T) {
 
 	p := newGitHubContractProvider(t, server)
 
-	// when: two files are written onto the release branch off the base branch
+	// when: two files are written onto the release branch off the planned base commit
 	_, err := p.UpdateFiles(
 		context.Background(),
 		providerContractReleaseBranch,
-		providerContractBaseBranch,
+		gitHubBaseCommitSHA,
 		map[string]forge.FileUpdate{
 			"VERSION.txt":  {Content: "version=1.2.3", Exists: true},
 			"CHANGELOG.md": {Content: "# Changelog"},
@@ -1593,8 +1589,6 @@ func TestGitHubUpdateFilesFallsBackFromTruncatedTree(t *testing.T) {
 	// given: GitHub truncates the recursive base tree before the existing file
 	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/ref/heads/"+providerContractBaseBranch:
-			writeJSONFixture(t, w, "contracts/github/update_files_git_data/base_ref.json")
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/commits/"+gitHubBaseCommitSHA:
 			writeJSONFixture(t, w, "contracts/github/update_files_git_data/base_commit.json")
 		case r.Method == http.MethodGet &&
@@ -1630,7 +1624,7 @@ func TestGitHubUpdateFilesFallsBackFromTruncatedTree(t *testing.T) {
 	_, err := p.UpdateFiles(
 		context.Background(),
 		providerContractReleaseBranch,
-		providerContractBaseBranch,
+		gitHubBaseCommitSHA,
 		map[string]forge.FileUpdate{
 			"config/VERSION.txt": {Content: "version=1.2.3", Exists: true},
 			"CHANGELOG.md":       {Content: "# Changelog"},
@@ -1648,8 +1642,6 @@ func TestGitHubUpdateFilesRejectsMissingExistingFile(t *testing.T) {
 	// given: a GitHub base tree that does not contain a file marked as existing
 	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/ref/heads/"+providerContractBaseBranch:
-			writeJSONFixture(t, w, "contracts/github/update_files_git_data/base_ref.json")
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/commits/"+gitHubBaseCommitSHA:
 			writeJSONFixture(t, w, "contracts/github/update_files_git_data/base_commit.json")
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/git/trees/6261736574726565736861000000000000000000":
@@ -1669,7 +1661,7 @@ func TestGitHubUpdateFilesRejectsMissingExistingFile(t *testing.T) {
 	_, err := p.UpdateFiles(
 		context.Background(),
 		providerContractReleaseBranch,
-		providerContractBaseBranch,
+		gitHubBaseCommitSHA,
 		map[string]forge.FileUpdate{
 			"MISSING.txt": {Content: "version=1.2.3", Exists: true},
 		},

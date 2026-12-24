@@ -30,6 +30,10 @@ func (s baseFileSource) GetFile(ctx context.Context, path string) (string, error
 	return s.files.GetFile(ctx, s.branch, path)
 }
 
+func (baseFileSource) BaseSHA() string {
+	return fakeprovider.ContentBaseSHA
+}
+
 func (baseFileSource) ListTags(context.Context) ([]string, error) {
 	return nil, errUnexpectedHistoryScan
 }

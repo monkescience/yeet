@@ -37,6 +37,7 @@ const (
 	ContentAzureOrg     = "contoso-org"
 	ContentAzureProject = "contoso-project"
 	ContentAzureRepo    = "contoso-repo"
+	ContentBaseSHA      = "base-tip"
 )
 
 type RepoContent struct {
@@ -76,6 +77,7 @@ func NewRepoContent(baseBranch string) *RepoContent {
 	defer content.mu.Unlock()
 
 	content.createBranch(baseBranch)
+	content.tips[baseBranch] = ContentBaseSHA
 
 	return content
 }

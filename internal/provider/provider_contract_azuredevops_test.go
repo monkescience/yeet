@@ -128,8 +128,6 @@ func TestAzureDevOpsUpdateFilesCreatesMissingBranchWithoutDuplicateLookups(t *te
 	t.Parallel()
 
 	// given: a missing release branch and an Azure DevOps server recording ref lookups
-	var baseLookups atomic.Int32
-
 	var branchLookups atomic.Int32
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -138,9 +136,6 @@ func TestAzureDevOpsUpdateFilesCreatesMissingBranchWithoutDuplicateLookups(t *te
 		}
 
 		switch {
-		case isAzureDevOpsRefsRequest(r, "heads/"+providerContractBaseBranch):
-			baseLookups.Add(1)
-			writeJSONFixture(t, w, azureDevOpsContractFixture("create_branch", "base_ref.json"))
 		case isAzureDevOpsRefsRequest(r, "heads/"+providerContractReleaseBranch):
 			branchLookups.Add(1)
 			writeJSONFixture(t, w, azureDevOpsContractFixture("create_branch", "empty_refs.json"))
@@ -162,14 +157,13 @@ func TestAzureDevOpsUpdateFilesCreatesMissingBranchWithoutDuplicateLookups(t *te
 	_, err := p.UpdateFiles(
 		context.Background(),
 		providerContractReleaseBranch,
-		providerContractBaseBranch,
+		providerContractBaseSHA,
 		map[string]forge.FileUpdate{"VERSION.txt": {Content: "version=1.2.3\n"}},
 		"chore: release v1.2.3",
 	)
 
-	// then: branch creation reuses the resolved base and release refs
+	// then: branch creation uses the planned base commit and reuses the resolved release ref
 	testastic.NoError(t, err)
-	testastic.Equal(t, int32(1), baseLookups.Load())
 	testastic.Equal(t, int32(1), branchLookups.Load())
 }
 
@@ -1677,8 +1671,6 @@ func azureDevOpsUpdateFilesHandler(t *testing.T) http.HandlerFunc {
 		switch {
 		case isAzureDevOpsRefsRequest(r, "heads/"+providerContractReleaseBranch):
 			writeJSONFixture(t, w, azureDevOpsContractFixture("update_files", "branch_ref.json"))
-		case isAzureDevOpsRefsRequest(r, "heads/"+providerContractBaseBranch):
-			writeJSONFixture(t, w, azureDevOpsContractFixture("update_files", "base_ref.json"))
 		case r.Method == http.MethodPost && r.URL.Path == azureDevOpsContractRepoAPI("refs"):
 			var request []struct {
 				Name        string `json:"name"`
@@ -1689,7 +1681,7 @@ func azureDevOpsUpdateFilesHandler(t *testing.T) http.HandlerFunc {
 			testastic.Equal(t, 1, len(request))
 			testastic.Equal(t, "refs/heads/"+providerContractReleaseBranch, request[0].Name)
 			testastic.Equal(t, "release-tip", request[0].OldObjectID)
-			testastic.Equal(t, "6261736573686100000000000000000000000000", request[0].NewObjectID)
+			testastic.Equal(t, providerContractBaseSHA, request[0].NewObjectID)
 
 			resetCalled = true
 
@@ -1706,7 +1698,7 @@ func azureDevOpsUpdateFilesHandler(t *testing.T) http.HandlerFunc {
 			decodeJSONRequest(t, r, &push)
 			testastic.Equal(t, 1, len(push.RefUpdates))
 			testastic.Equal(t, "refs/heads/"+providerContractReleaseBranch, push.RefUpdates[0].Name)
-			testastic.Equal(t, "6261736573686100000000000000000000000000", push.RefUpdates[0].OldObjectID)
+			testastic.Equal(t, providerContractBaseSHA, push.RefUpdates[0].OldObjectID)
 			writeJSONFixture(t, w, azureDevOpsContractFixture("update_files", "push.json"))
 		default:
 			fatalUnexpectedProviderRequest(t, "Azure DevOps", r)

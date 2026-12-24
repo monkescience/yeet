@@ -154,18 +154,18 @@ func readAzureDevOpsFileBody(body io.Reader, path, branch string) (string, error
 
 func (a *AzureDevOps) UpdateFiles(
 	ctx context.Context,
-	branch, base string,
+	branch, baseSHA string,
 	files map[string]forge.FileUpdate,
 	message string,
 ) (string, error) {
 	a.logger.DebugContext(ctx, "updating files",
 		slog.String("branch", branch),
-		slog.String("base", base),
+		slog.String("base_sha", baseSHA),
 		slog.Int("files", len(files)),
 		slog.Bool("reset_to_base", true),
 	)
 
-	branchTip, err := a.resetBranchToBase(ctx, branch, base)
+	err := a.resetBranchToBase(ctx, branch, baseSHA)
 	if err != nil {
 		return "", err
 	}
@@ -183,7 +183,7 @@ func (a *AzureDevOps) UpdateFiles(
 	push := git.GitPush{
 		RefUpdates: &[]git.GitRefUpdate{{
 			Name:        &branchRef,
-			OldObjectId: &branchTip,
+			OldObjectId: &baseSHA,
 		}},
 		Commits: &[]git.GitCommitRef{{
 			Comment: &commitMessage,
@@ -216,39 +216,29 @@ func azureDevOpsPushedCommitSHA(push *git.GitPush) string {
 	return derefString((*push.RefUpdates)[0].NewObjectId)
 }
 
-func (a *AzureDevOps) resetBranchToBase(ctx context.Context, branch, base string) (string, error) {
-	baseTip, err := a.branchTipSHA(ctx, base)
-	if err != nil {
-		return "", fmt.Errorf("get base branch %q tip: %w", base, err)
-	}
-
+func (a *AzureDevOps) resetBranchToBase(ctx context.Context, branch, baseSHA string) error {
 	branchTip, err := a.branchTipSHA(ctx, branch)
 	if errors.Is(err, errAzureDevOpsBranchMissing) {
-		err = a.createBranchAtSHA(ctx, branch, baseTip)
-		if err != nil {
-			return "", err
-		}
-
-		return baseTip, nil
+		return a.createBranchAtSHA(ctx, branch, baseSHA)
 	}
 
 	if err != nil {
-		return "", fmt.Errorf("get branch %q tip: %w", branch, err)
+		return fmt.Errorf("get branch %q tip: %w", branch, err)
 	}
 
-	if branchTip == baseTip {
-		return baseTip, nil
+	if branchTip == baseSHA {
+		return nil
 	}
 
 	gitClient, err := a.client(ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	refUpdates := []git.GitRefUpdate{{
 		Name:        new("refs/heads/" + branch),
 		OldObjectId: &branchTip,
-		NewObjectId: &baseTip,
+		NewObjectId: &baseSHA,
 	}}
 
 	results, err := gitClient.UpdateRefs(ctx, git.UpdateRefsArgs{
@@ -257,18 +247,18 @@ func (a *AzureDevOps) resetBranchToBase(ctx context.Context, branch, base string
 		Project:      &a.project,
 	})
 	if err != nil {
-		return "", fmt.Errorf("reset branch %q to base: %w", branch, err)
+		return fmt.Errorf("reset branch %q to base: %w", branch, err)
 	}
 
 	err = validateAzureDevOpsRefUpdateResults(branch, results)
 	if err != nil {
-		return "", &BranchUpdateError{
+		return &BranchUpdateError{
 			Provider: providerNameAzureDevOps, Branch: branch, Problem: azureBranchUpdateProblem(results),
 			Err: fmt.Errorf("reset branch %q to base: %w", branch, err),
 		}
 	}
 
-	return baseTip, nil
+	return nil
 }
 
 func (a *AzureDevOps) buildPushChanges(files map[string]forge.FileUpdate) []any {

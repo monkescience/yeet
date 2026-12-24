@@ -43,7 +43,7 @@ func (g *GitLab) GetFile(ctx context.Context, branch, path string) (string, erro
 
 func (g *GitLab) UpdateFiles(
 	ctx context.Context,
-	branch, base string,
+	branch, baseSHA string,
 	files map[string]forge.FileUpdate,
 	message string,
 ) (string, error) {
@@ -74,7 +74,7 @@ func (g *GitLab) UpdateFiles(
 
 	g.logger.DebugContext(ctx, "updating files",
 		slog.String("branch", branch),
-		slog.String("base", base),
+		slog.String("base_sha", baseSHA),
 		slog.Int("files", len(actions)),
 		slog.Bool("reset_to_base", true),
 	)
@@ -82,7 +82,7 @@ func (g *GitLab) UpdateFiles(
 	commit, _, err := g.client.Commits.CreateCommit(g.projectID, &gitlab.CreateCommitOptions{
 		Branch:        new(branch),
 		CommitMessage: new(message),
-		StartBranch:   new(base),
+		StartSHA:      new(baseSHA),
 		Actions:       actions,
 		Force:         new(true),
 	}, gitlab.WithContext(ctx))

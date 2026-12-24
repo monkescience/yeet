@@ -19,6 +19,7 @@ type versionHistoryProvider interface {
 
 type releaseSource interface {
 	versionHistoryProvider
+	BaseSHA() string
 	GetFile(ctx context.Context, path string) (string, error)
 }
 
@@ -65,7 +66,7 @@ type releaseFileProvider interface {
 	GetFile(ctx context.Context, branch, path string) (string, error)
 	UpdateFiles(
 		ctx context.Context,
-		branch, base string,
+		branch, baseSHA string,
 		files map[string]forge.FileUpdate,
 		message string,
 	) (string, error)

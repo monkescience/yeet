@@ -86,7 +86,7 @@ func gitLabContentCommit(t *testing.T, w http.ResponseWriter, r *http.Request, c
 	var request struct {
 		Branch        string `json:"branch"`
 		CommitMessage string `json:"commit_message"`
-		StartBranch   string `json:"start_branch"`
+		StartSHA      string `json:"start_sha"`
 		Force         bool   `json:"force"`
 		Actions       []struct {
 			Action   string `json:"action"`
@@ -103,6 +103,13 @@ func gitLabContentCommit(t *testing.T, w http.ResponseWriter, r *http.Request, c
 		return
 	}
 
+	base, found := content.branchAtTip(request.StartSHA)
+	if !found {
+		writeGitLabContentError(w, http.StatusBadRequest, "Cannot find start_sha '"+request.StartSHA+"'")
+
+		return
+	}
+
 	changes := make([]contentChange, 0, len(request.Actions))
 	for _, action := range request.Actions {
 		changes = append(changes, contentChange{
@@ -112,7 +119,7 @@ func gitLabContentCommit(t *testing.T, w http.ResponseWriter, r *http.Request, c
 		})
 	}
 
-	if mismatch, found := content.mismatchedChange(request.StartBranch, changes); found {
+	if mismatch, found := content.mismatchedChange(base, changes); found {
 		writeGitLabContentError(
 			w,
 			http.StatusBadRequest,
@@ -122,7 +129,7 @@ func gitLabContentCommit(t *testing.T, w http.ResponseWriter, r *http.Request, c
 		return
 	}
 
-	content.commit(request.Branch, request.StartBranch, request.CommitMessage, changes)
+	content.commit(request.Branch, base, request.CommitMessage, changes)
 	writeJSON(w, map[string]any{"id": "6e6577636f6d6d69747368610000000000000000"})
 }
 

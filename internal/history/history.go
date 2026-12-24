@@ -129,6 +129,10 @@ func (s *Source) ListTags(ctx context.Context) ([]string, error) {
 	return tags, nil
 }
 
+func (s *Source) BaseSHA() string {
+	return s.local.head.String()
+}
+
 func (s *Source) GetFile(ctx context.Context, path string) (string, error) {
 	err := ctx.Err()
 	if err != nil {
