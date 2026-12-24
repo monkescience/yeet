@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +20,7 @@ func TestReleaseCalVerFormats(t *testing.T) {
 		tag    string
 	}{
 		{name: "YYYY.0M.MICRO", format: "YYYY.0M.MICRO", tag: "v2025.05.0"},
-		{name: "YY.MM.MICRO", format: "YY.MM.MICRO", tag: "v25.5.0"},
-		{name: "YYYY.WW.MICRO", format: "YYYY.WW.MICRO", tag: "v2025.20.0"},
+		{name: "YY.M.MICRO", format: "YY.M.MICRO", tag: "v25.5.0"},
 		{name: "YYYY.0M.0D.MICRO", format: "YYYY.0M.0D.MICRO", tag: "v2025.05.14.0"},
 		{name: "YYYY.M.MICRO", format: "YYYY.M.MICRO", tag: "v2025.5.0"},
 		{name: "YYYY.W.MICRO", format: "YYYY.W.MICRO", tag: "v2025.20.0"},
@@ -67,6 +67,145 @@ func TestReleaseCalVerFormats(t *testing.T) {
 			testastic.Equal(t, 0, result.ExitCode)
 		})
 	}
+}
+
+func TestReleaseCalVerDefaultFormat(t *testing.T) {
+	t.Parallel()
+
+	t.Run("github first release is valid semver", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a calver project without a format setting or a previous release
+		repoDir, shas := fixture.WriteRepoWithHistory(t, "https://github.com/testorg/testrepo.git", "main",
+			[]fixture.RepoCommit{
+				{Message: "chore: bootstrap"},
+				{Message: "feat: ship feature"},
+			})
+
+		server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+			Owner:         "testorg",
+			Repo:          "testrepo",
+			BranchHeadSHA: shas[1],
+		})
+
+		configPath := fixture.WriteConfig(t, fixture.ConfigOptions{
+			Provider:   "github",
+			Branch:     "main",
+			Host:       "github.com",
+			Owner:      "testorg",
+			Repo:       "testrepo",
+			Versioning: "calver",
+		})
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunWorkDir(repoDir),
+			testastic.WithRunEnv(fixture.GitHubEnv(server, "main")...),
+		)
+
+		// then: the planned version has an unpadded month
+		testastic.Equal(t, 0, result.ExitCode)
+		testastic.True(t, regexp.MustCompile(`Version +→ \d{4}\.[1-9]\d?\.1\n`).MatchString(result.Stdout))
+	})
+
+	t.Run("github continues from a zero-padded tag", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a calver project without a format setting and with a zero-padded release tag
+		repoDir, shas := fixture.WriteRepoWithHistory(t, "https://github.com/testorg/testrepo.git", "main",
+			[]fixture.RepoCommit{
+				{Message: "feat: already released feature"},
+				{Message: "chore: release", Tag: "v2026.09.3"},
+				{Message: "feat: unreleased feature"},
+			})
+
+		server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+			Owner:         "testorg",
+			Repo:          "testrepo",
+			LatestTag:     "v2026.09.3",
+			BoundarySHA:   shas[1],
+			BranchHeadSHA: shas[2],
+		})
+
+		configPath := fixture.WriteConfig(t, fixture.ConfigOptions{
+			Provider:   "github",
+			Branch:     "main",
+			Host:       "github.com",
+			Owner:      "testorg",
+			Repo:       "testrepo",
+			Versioning: "calver",
+		})
+
+		// when: invoking `yeet release --dry-run`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--dry-run", "--config", configPath},
+			testastic.WithRunWorkDir(repoDir),
+			testastic.WithRunEnv(fixture.GitHubEnv(server, "main")...),
+		)
+
+		// then: only commits after the padded tag are planned, under an unpadded version
+		testastic.Equal(t, 0, result.ExitCode)
+		testastic.True(t,
+			regexp.MustCompile(`Version +2026\.9\.3 → \d{4}\.[1-9]\d?\.\d+\n`).MatchString(result.Stdout))
+		testastic.Contains(t, result.Stdout, "unreleased feature")
+		testastic.NotContains(t, result.Stdout, "already released feature")
+	})
+
+	t.Run("github combined pull request names the zero-padded tag", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a combined release without a format setting, where one target has zero-padded tags
+		repoDir, shas := fixture.WriteRepoWithHistory(t, "https://github.com/testorg/testrepo.git", "main",
+			[]fixture.RepoCommit{
+				{
+					Message: "chore: release api",
+					Tag:     "api/v2026.09.3",
+					Files:   map[string]string{"api/auth.go": "package api\n"},
+				},
+				{
+					Message: "feat: share auth client",
+					Files:   map[string]string{"api/auth.go": "package api // v2\n", "web/auth.go": "package web\n"},
+				},
+			})
+
+		server := fakeprovider.NewGitHub(t, fakeprovider.GitHubOptions{
+			Owner:         "testorg",
+			Repo:          "testrepo",
+			LatestTag:     "api/v2026.09.3",
+			BoundarySHA:   shas[0],
+			BranchHeadSHA: shas[1],
+			ExpectedCreatedPullRequests: []fakeprovider.GitHubPullRequestExpectation{{
+				Title:    "chore: release wave",
+				Head:     "yeet/release-main",
+				Base:     "main",
+				BodyFile: "testdata/release/github_calver_default_names_padded_tag/pull_request.expected.md",
+			}},
+		})
+
+		configPath := fixture.WriteConfig(t, fixture.ConfigOptions{
+			Provider:   "github",
+			Branch:     "main",
+			Host:       "github.com",
+			Owner:      "testorg",
+			Repo:       "testrepo",
+			Versioning: "calver",
+			Targets: []fixture.TargetOptions{
+				{Name: "api", Path: "api/", TagPrefix: "api/v"},
+				{Name: "web", Path: "web/", TagPrefix: "web/v"},
+			},
+		})
+
+		// when: invoking `yeet release`
+		result := binary.RunWithOptions(t,
+			[]string{"release", "--config", configPath},
+			testastic.WithRunWorkDir(repoDir),
+			testastic.WithRunEnv(fixture.GitHubEnv(server, "main")...),
+		)
+
+		// then: the pull request shows the existing padded tag and unpadded new tags
+		testastic.Equal(t, 0, result.ExitCode)
+	})
 }
 
 func TestReleaseCalVerOptionalMicro(t *testing.T) {
@@ -231,7 +370,7 @@ func TestReleaseCalVerInvalidFormats(t *testing.T) {
 	}{
 		{
 			name:         "missing year",
-			format:       "MM.DD",
+			format:       "M.D",
 			expectedFile: "testdata/release/rejects_missing_year/stderr.expected.txt",
 		},
 		{
@@ -241,13 +380,23 @@ func TestReleaseCalVerInvalidFormats(t *testing.T) {
 		},
 		{
 			name:         "unknown token",
-			format:       "YYYY.MM.FOO",
+			format:       "YYYY.M.FOO",
 			expectedFile: "testdata/release/rejects_unknown_token/stderr.expected.txt",
 		},
 		{
-			name:         "short month with deprecated alias",
-			format:       "YYYY.M.MM.MICRO",
-			expectedFile: "testdata/release/rejects_short_month_with_deprecated_alias/stderr.expected.txt",
+			name:         "removed month alias",
+			format:       "YYYY.MM.MICRO",
+			expectedFile: "testdata/release/rejects_removed_month_alias/stderr.expected.txt",
+		},
+		{
+			name:         "removed week alias",
+			format:       "YYYY.WW.MICRO",
+			expectedFile: "testdata/release/rejects_removed_week_alias/stderr.expected.txt",
+		},
+		{
+			name:         "removed day alias",
+			format:       "YYYY.M.DD.MICRO",
+			expectedFile: "testdata/release/rejects_removed_day_alias/stderr.expected.txt",
 		},
 		{
 			name:         "optional micro after a year only",

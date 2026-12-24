@@ -26,7 +26,7 @@ func TestValidateCalVerFormat(t *testing.T) {
 
 	validFormats := []string{
 		"YYYY.0M.MICRO",
-		"YY.MM.MICRO",
+		"YY.M.MICRO",
 		"0Y.0W.MICRO",
 		"YYYY.0M.0D.MICRO",
 		"YYYY.M.MICRO",
@@ -63,14 +63,13 @@ func TestValidateCalVerFormat(t *testing.T) {
 		"YYYY.QQ.MICRO",
 		"YYYY.0M.MICRO.MICRO",
 		"0M.MICRO",
-		"YYYY.MM.0M.MICRO",
-		"YYYY.0M.WW.MICRO",
-		"0Y.WW.0W.MICRO",
-		"YYYY.0M.DD.0D.MICRO",
-		"YYYY.M.MM.MICRO",
-		"YYYY.MM.M.MICRO",
-		"YYYY.W.WW.MICRO",
-		"YYYY.M.D.DD.MICRO",
+		"YYYY.MM.MICRO",
+		"YYYY.0M.W.MICRO",
+		"0Y.W.0W.MICRO",
+		"YYYY.0M.D.0D.MICRO",
+		"YYYY.M.M.MICRO",
+		"YYYY.WW.MICRO",
+		"YYYY.M.DD.MICRO",
 		"YYYY.M.0M.MICRO",
 		"YYYY.M.W.MICRO",
 		"YYYY.D.MICRO",
@@ -133,14 +132,14 @@ func TestCalVerCurrent(t *testing.T) {
 		t.Parallel()
 
 		// given: a valid calver tag
-		tag := "v2026.02.1"
+		tag := "v2026.2.1"
 
 		// when: parsing current version
 		v, err := cv.Current(tag)
 
 		// then: version is extracted
 		testastic.NoError(t, err)
-		testastic.Equal(t, "2026.02.1", v)
+		testastic.Equal(t, "2026.2.1", v)
 	})
 
 	t.Run("rejects invalid format", func(t *testing.T) {
@@ -184,25 +183,25 @@ func TestCalVerCurrent(t *testing.T) {
 		testastic.ErrorIs(t, err, version.ErrInvalidVersion)
 	})
 
-	t.Run("normalizes non-zero-padded month", func(t *testing.T) {
+	t.Run("normalizes zero-padded month", func(t *testing.T) {
 		t.Parallel()
 
-		// given: a valid calver tag with non-zero-padded month
-		tag := "v2026.2.1"
+		// given: a valid calver tag with zero-padded month
+		tag := "v2026.02.1"
 
 		// when: parsing current version
 		v, err := cv.Current(tag)
 
 		// then: version is extracted with normalized month
 		testastic.NoError(t, err)
-		testastic.Equal(t, "2026.02.1", v)
+		testastic.Equal(t, "2026.2.1", v)
 	})
 
 	t.Run("uses short year and unpadded month format", func(t *testing.T) {
 		t.Parallel()
 
-		// given: a calver tag using YY.MM.MICRO
-		cv := newCalVer(t, "YY.MM.MICRO", "v", nil)
+		// given: a calver tag using YY.M.MICRO
+		cv := newCalVer(t, "YY.M.MICRO", "v", nil)
 		tag := "v26.02.7"
 
 		// when: parsing current version
@@ -298,7 +297,7 @@ func TestCalVerNext(t *testing.T) {
 
 		// then: first release of the month
 		testastic.NoError(t, err)
-		testastic.Equal(t, "2026.02.1", next)
+		testastic.Equal(t, "2026.2.1", next)
 	})
 
 	t.Run("increment within same month", func(t *testing.T) {
@@ -308,11 +307,11 @@ func TestCalVerNext(t *testing.T) {
 		cv := newCalVer(t, "", "v", fixedTime(2026, time.February))
 
 		// when: calculating next from existing version in same month
-		next, err := cv.Next("2026.02.3", commit.BumpPatch)
+		next, err := cv.Next("2026.2.3", commit.BumpPatch)
 
 		// then: micro increments
 		testastic.NoError(t, err)
-		testastic.Equal(t, "2026.02.4", next)
+		testastic.Equal(t, "2026.2.4", next)
 	})
 
 	t.Run("new month resets micro", func(t *testing.T) {
@@ -322,11 +321,11 @@ func TestCalVerNext(t *testing.T) {
 		cv := newCalVer(t, "", "v", fixedTime(2026, time.February))
 
 		// when: calculating next
-		next, err := cv.Next("2026.01.5", commit.BumpPatch)
+		next, err := cv.Next("2026.1.5", commit.BumpPatch)
 
 		// then: micro resets to 1
 		testastic.NoError(t, err)
-		testastic.Equal(t, "2026.02.1", next)
+		testastic.Equal(t, "2026.2.1", next)
 	})
 
 	t.Run("rejects current version from a future calendar period", func(t *testing.T) {
@@ -345,7 +344,7 @@ func TestCalVerNext(t *testing.T) {
 			},
 			{
 				name:    "short year format",
-				format:  "YY.MM.MICRO",
+				format:  "YY.M.MICRO",
 				current: "26.9.5",
 				now:     fixedDate(2026, time.August, 10),
 			},
@@ -541,18 +540,18 @@ func TestCalVerNext(t *testing.T) {
 		testastic.Equal(t, "2026.02.1", next)
 	})
 
-	t.Run("increment within same month with non-zero-padded input", func(t *testing.T) {
+	t.Run("increment within same month with zero-padded input", func(t *testing.T) {
 		t.Parallel()
 
-		// given: a calver strategy with existing version using non-zero-padded month
-		cv := newCalVer(t, "", "v", fixedTime(2026, time.February))
+		// given: a calver strategy with existing version using zero-padded month
+		cv := newCalVer(t, "", "v", fixedTime(2026, time.September))
 
-		// when: calculating next from "2026.2.3" (non-zero-padded)
-		next, err := cv.Next("2026.2.3", commit.BumpPatch)
+		// when: calculating next from "2026.09.3" (zero-padded)
+		next, err := cv.Next("2026.09.3", commit.BumpPatch)
 
 		// then: micro increments (month padding should not cause a reset)
 		testastic.NoError(t, err)
-		testastic.Equal(t, "2026.02.4", next)
+		testastic.Equal(t, "2026.9.4", next)
 	})
 
 	t.Run("new year resets", func(t *testing.T) {
@@ -566,14 +565,14 @@ func TestCalVerNext(t *testing.T) {
 
 		// then: new year, new month, micro resets
 		testastic.NoError(t, err)
-		testastic.Equal(t, "2027.01.1", next)
+		testastic.Equal(t, "2027.1.1", next)
 	})
 
 	t.Run("uses configured short year format", func(t *testing.T) {
 		t.Parallel()
 
-		// given: a calver strategy with YY.MM.MICRO
-		cv := newCalVer(t, "YY.MM.MICRO", "v", fixedTime(2026, time.February))
+		// given: a calver strategy with YY.M.MICRO
+		cv := newCalVer(t, "YY.M.MICRO", "v", fixedTime(2026, time.February))
 
 		// when: calculating next from existing version in same month
 		next, err := cv.Next("26.2.3", commit.BumpPatch)
@@ -713,7 +712,7 @@ func TestCalVerNext(t *testing.T) {
 		t.Parallel()
 
 		// given: a calver strategy using non-padded day token
-		cv := newCalVer(t, "YYYY.MM.DD.MICRO", "v", fixedDate(2026, time.February, 3))
+		cv := newCalVer(t, "YYYY.M.D.MICRO", "v", fixedDate(2026, time.February, 3))
 
 		// when: rendering the first version of the period
 		next, err := cv.Next("", commit.BumpMinor)
@@ -736,65 +735,6 @@ func TestCalVerNext(t *testing.T) {
 		testastic.Error(t, err)
 		testastic.ErrorIs(t, err, version.ErrInvalidVersion)
 	})
-}
-
-func TestCalVerDeprecatedTokenAliases(t *testing.T) {
-	t.Parallel()
-
-	testCases := []struct {
-		short      string
-		deprecated string
-		current    string
-		now        func() time.Time
-		next       string
-	}{
-		{
-			short:      "YY.M.MICRO",
-			deprecated: "YY.MM.MICRO",
-			current:    "v26.2.3",
-			now:        fixedTime(2026, time.February),
-			next:       "26.2.4",
-		},
-		{
-			short:      "YYYY.W.MICRO",
-			deprecated: "YYYY.WW.MICRO",
-			current:    "v2026.6.1",
-			now:        fixedDate(2026, time.February, 4),
-			next:       "2026.6.2",
-		},
-		{
-			short:      "YYYY.M.D.MICRO",
-			deprecated: "YYYY.MM.DD.MICRO",
-			current:    "v2026.2.3.1",
-			now:        fixedDate(2026, time.February, 9),
-			next:       "2026.2.9.1",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.deprecated+" matches "+tc.short, func(t *testing.T) {
-			t.Parallel()
-
-			// given: one strategy using the short tokens and one using the deprecated doubled tokens
-			short := newCalVer(t, tc.short, "v", tc.now)
-			deprecated := newCalVer(t, tc.deprecated, "v", tc.now)
-
-			// when: parsing the same tag and calculating the next version with both
-			shortCurrent, shortErr := short.Current(tc.current)
-			deprecatedCurrent, deprecatedErr := deprecated.Current(tc.current)
-			shortNext, shortNextErr := short.Next(shortCurrent, commit.BumpPatch)
-			deprecatedNext, deprecatedNextErr := deprecated.Next(deprecatedCurrent, commit.BumpPatch)
-
-			// then: both spellings parse and render identical unpadded versions
-			testastic.NoError(t, shortErr)
-			testastic.NoError(t, deprecatedErr)
-			testastic.NoError(t, shortNextErr)
-			testastic.NoError(t, deprecatedNextErr)
-			testastic.Equal(t, deprecatedCurrent, shortCurrent)
-			testastic.Equal(t, tc.next, shortNext)
-			testastic.Equal(t, tc.next, deprecatedNext)
-		})
-	}
 }
 
 func TestCalVerOptionalMicro(t *testing.T) {
@@ -1080,7 +1020,7 @@ func TestCalVerCurrent_AdditionalFormats(t *testing.T) {
 		t.Parallel()
 
 		// given: YY format with a negative year segment
-		cv := newCalVer(t, "YY.MM.MICRO", "v", nil)
+		cv := newCalVer(t, "YY.M.MICRO", "v", nil)
 
 		// when: parsing
 		_, err := cv.Current("v-1.02.1")
@@ -1123,8 +1063,8 @@ func TestCalVerCurrent_AdditionalFormats(t *testing.T) {
 	t.Run("uses non-padded day format", func(t *testing.T) {
 		t.Parallel()
 
-		// given: YYYY.MM.DD.MICRO with valid input
-		cv := newCalVer(t, "YYYY.MM.DD.MICRO", "v", nil)
+		// given: YYYY.M.D.MICRO with valid input
+		cv := newCalVer(t, "YYYY.M.D.MICRO", "v", nil)
 
 		// when: parsing
 		v, err := cv.Current("v2026.2.3.7")
@@ -1151,8 +1091,8 @@ func TestCalVerCurrent_AdditionalFormats(t *testing.T) {
 	t.Run("uses non-padded week format", func(t *testing.T) {
 		t.Parallel()
 
-		// given: YYYY.WW.MICRO with valid input
-		cv := newCalVer(t, "YYYY.WW.MICRO", "v", nil)
+		// given: YYYY.W.MICRO with valid input
+		cv := newCalVer(t, "YYYY.W.MICRO", "v", nil)
 
 		// when: parsing
 		v, err := cv.Current("v2026.5.2")
@@ -1242,7 +1182,7 @@ func TestCalVerPrereleaseNextRelease(t *testing.T) {
 			name:    "prerelease from an earlier year starts a new base",
 			now:     fixedTime(2027, time.January),
 			current: "2026.12.1-beta.3",
-			want:    "2027.01.1-beta.1",
+			want:    "2027.1.1-beta.1",
 		},
 		{
 			name:    "prerelease without a counter starts the counter",
@@ -1252,14 +1192,14 @@ func TestCalVerPrereleaseNextRelease(t *testing.T) {
 		},
 		{
 			name:    "unpadded format increments the counter",
-			format:  "YY.MM.MICRO",
+			format:  "YY.M.MICRO",
 			now:     fixedTime(2026, time.February),
 			current: "26.2.4-beta.1",
 			want:    "26.2.4-beta.2",
 		},
 		{
 			name:    "unpadded format normalizes a padded tag",
-			format:  "YY.MM.MICRO",
+			format:  "YY.M.MICRO",
 			now:     fixedTime(2026, time.February),
 			current: "26.02.3",
 			want:    "26.2.4-beta.1",
@@ -1425,9 +1365,9 @@ func TestCalVerCurrentPrerelease(t *testing.T) {
 		name, format, tag, want string
 	}{
 		{name: "keeps the prerelease suffix", tag: "v2026.11.2-beta.1", want: "2026.11.2-beta.1"},
-		{name: "normalizes the base", tag: "v2026.2.1-rc.1", want: "2026.02.1-rc.1"},
+		{name: "normalizes the base", tag: "v2026.02.1-rc.1", want: "2026.2.1-rc.1"},
 		{name: "accepts a dotted suffix", tag: "v2026.11.2-beta.1.hotfix", want: "2026.11.2-beta.1.hotfix"},
-		{name: "uses the configured format", format: "YY.MM.MICRO", tag: "v26.02.1-beta.3", want: "26.2.1-beta.3"},
+		{name: "uses the configured format", format: "YY.M.MICRO", tag: "v26.02.1-beta.3", want: "26.2.1-beta.3"},
 	}
 
 	for _, testCase := range validCases {

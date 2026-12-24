@@ -466,7 +466,7 @@ func TestReleaseCalVerMarkerSuggestions(t *testing.T) {
 			Owner:        "testorg",
 			Repo:         "testrepo",
 			Versioning:   "calver",
-			CalVerFormat: "YYYY.WW.MICRO",
+			CalVerFormat: "YYYY.W.MICRO",
 			VersionFiles: []fixture.VersionFileOptions{{Path: "VERSION.txt"}},
 		})
 
@@ -516,7 +516,7 @@ func TestReleaseCalVerMarkerSuggestions(t *testing.T) {
 			Owner:        "testorg",
 			Repo:         "testrepo",
 			Versioning:   "calver",
-			CalVerFormat: "YYYY.MM.DD.MICRO",
+			CalVerFormat: "YYYY.M.D.MICRO",
 			VersionFiles: []fixture.VersionFileOptions{{Path: "VERSION.txt"}},
 		})
 

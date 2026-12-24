@@ -1,1 +1,1 @@
-ERROR invalid configuration: calver.format: calver format must include a year token: "MM.DD" path={{anyString}}
+ERROR invalid configuration: calver.format: calver format must include a year token: "M.D" path={{anyString}}

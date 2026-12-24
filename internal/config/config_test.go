@@ -51,7 +51,7 @@ func TestDefault(t *testing.T) {
 	testastic.Equal(t, "CHANGELOG.md", cfg.Changelog.File)
 	testastic.SliceEqual(t, []string{"feat", "fix", "perf", "revert"}, cfg.Changelog.Include)
 	testastic.Equal(t, "⚠ BREAKING CHANGES", cfg.Changelog.Sections["breaking"])
-	testastic.Equal(t, "YYYY.0M.MICRO", cfg.CalVer.Format)
+	testastic.Equal(t, "YYYY.M.MICRO", cfg.CalVer.Format)
 	testastic.True(t, cfg.PreMajorBreakingBumpsMinor)
 	testastic.True(t, cfg.PreMajorFeaturesBumpPatch)
 	testastic.SliceEqual(t, []string{"feat"}, cfg.BumpTypes.Minor)
@@ -3143,7 +3143,7 @@ func TestResolvedTargets_Merging(t *testing.T) {
 				Path:       ".",
 				TagPrefix:  "v",
 				Versioning: config.VersioningCalVer,
-				CalVer:     config.CalVerConfig{Format: "YYYY.MM.MICRO"},
+				CalVer:     config.CalVerConfig{Format: "YYYY.0M.MICRO"},
 			},
 		}
 
@@ -3152,7 +3152,7 @@ func TestResolvedTargets_Merging(t *testing.T) {
 
 		// then: target keeps its own format
 		testastic.NoError(t, err)
-		testastic.Equal(t, "YYYY.MM.MICRO", resolved["app"].CalVer.Format)
+		testastic.Equal(t, "YYYY.0M.MICRO", resolved["app"].CalVer.Format)
 	})
 
 	t.Run("target overrides version_files entirely", func(t *testing.T) {

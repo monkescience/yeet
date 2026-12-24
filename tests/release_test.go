@@ -983,7 +983,7 @@ func TestReleaseCalVer(t *testing.T) {
 		testastic.Equal(t, 0, result.ExitCode)
 	})
 
-	t.Run("github calver YYYY.MM.DD.MICRO dry-run plans a daily version", func(t *testing.T) {
+	t.Run("github calver YYYY.M.D.MICRO dry-run plans a daily version", func(t *testing.T) {
 		t.Parallel()
 
 		// given: a calver config using year/month/day/micro
@@ -1006,7 +1006,7 @@ func TestReleaseCalVer(t *testing.T) {
 			Owner:        "testorg",
 			Repo:         "testrepo",
 			Versioning:   "calver",
-			CalVerFormat: "YYYY.MM.DD.MICRO",
+			CalVerFormat: "YYYY.M.D.MICRO",
 		})
 
 		// when: invoking `yeet release --dry-run`
@@ -1020,7 +1020,7 @@ func TestReleaseCalVer(t *testing.T) {
 		testastic.Equal(t, 0, result.ExitCode)
 	})
 
-	t.Run("github calver YYYY.WW.MICRO dry-run plans an ISO-week version", func(t *testing.T) {
+	t.Run("github calver YYYY.W.MICRO dry-run plans an ISO-week version", func(t *testing.T) {
 		t.Parallel()
 
 		// given: a calver config using ISO year/week/micro
@@ -1043,7 +1043,7 @@ func TestReleaseCalVer(t *testing.T) {
 			Owner:        "testorg",
 			Repo:         "testrepo",
 			Versioning:   "calver",
-			CalVerFormat: "YYYY.WW.MICRO",
+			CalVerFormat: "YYYY.W.MICRO",
 		})
 
 		// when: invoking `yeet release --dry-run`

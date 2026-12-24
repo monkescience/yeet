@@ -276,9 +276,10 @@ func TestReleaserInjectsPublisherIntoLifecycle(t *testing.T) {
 func TestPrereleaseChannels(t *testing.T) {
 	t.Parallel()
 
-	t.Run("calver target plans a prerelease", func(t *testing.T) {
+	t.Run("calver target plans a release", func(t *testing.T) {
 		t.Parallel()
 
+		september := time.Date(2026, time.September, 10, 12, 0, 0, 0, time.UTC)
 		november := time.Date(2026, time.November, 10, 12, 0, 0, 0, time.UTC)
 		december := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 
@@ -292,6 +293,11 @@ func TestPrereleaseChannels(t *testing.T) {
 			next     string
 		}{
 			{name: "without tags", channel: "beta", now: november, next: "2026.11.1-beta.1"},
+			{
+				name: "stable run after a zero-padded tag in the period", now: september,
+				tags: []string{"v2026.09.3"}, boundary: "v2026.09.3",
+				current: "2026.9.3", next: "2026.9.4",
+			},
 			{
 				name: "after the first beta tag of the period", channel: "beta", now: november,
 				tags: []string{"v2026.10.3", "v2026.11.1-beta.1"}, boundary: "v2026.11.1-beta.1",

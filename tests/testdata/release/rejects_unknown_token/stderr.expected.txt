@@ -1,1 +1,1 @@
-ERROR invalid configuration: calver.format: calver format only supports dots as separators: "YYYY.MM.FOO" path={{anyString}}
+ERROR invalid configuration: calver.format: calver format only supports dots as separators: "YYYY.M.FOO" path={{anyString}}

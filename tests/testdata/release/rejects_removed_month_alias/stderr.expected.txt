@@ -1,0 +1,1 @@
+ERROR invalid configuration: calver.format: calver format token MM is not supported, use M: "YYYY.MM.MICRO" path={{anyString}}

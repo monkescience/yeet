@@ -398,12 +398,12 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		content := "version = \"2026.02.7\" # x-yeet-version"
 
 		// when: applying marker replacements with next calver version
-		updated, changed, err := location.Apply(content, "2026.03.1", defaultScheme)
+		updated, changed, err := location.Apply(content, "2026.3.1", defaultScheme)
 
 		// then: calver value is updated
 		testastic.NoError(t, err)
 		testastic.True(t, changed)
-		testastic.Equal(t, "version = \"2026.03.1\" # x-yeet-version", updated)
+		testastic.Equal(t, "version = \"2026.3.1\" # x-yeet-version", updated)
 	})
 
 	t.Run("replaces year month and micro markers", func(t *testing.T) {
@@ -414,9 +414,9 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		testastic.NoError(t, err)
 
 		// when: applying marker replacements with next calver version
-		updated, changed, err := location.Apply(string(input), "2026.03.1", defaultScheme)
+		updated, changed, err := location.Apply(string(input), "2026.3.1", defaultScheme)
 
-		// then: each marker is updated and 0M zero-padding is preserved
+		// then: each marker is updated and the month is not zero-padded
 		testastic.NoError(t, err)
 		testastic.True(t, changed)
 		testastic.AssertFile(t, "testdata/calver_aliases/expected.txt", updated)
@@ -442,10 +442,10 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 	t.Run("replaces week marker", func(t *testing.T) {
 		t.Parallel()
 
-		// given: a YYYY.WW.MICRO format with a week marker
+		// given: a YYYY.W.MICRO format with a week marker
 		input, err := os.ReadFile("testdata/calver_week/input.txt")
 		testastic.NoError(t, err)
-		scheme := mustCalVerScheme(t, "YYYY.WW.MICRO")
+		scheme := mustCalVerScheme(t, "YYYY.W.MICRO")
 
 		// when: applying marker replacements with next calver version
 		updated, changed, err := location.Apply(string(input), "2026.18.1", scheme)
@@ -513,7 +513,7 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		testastic.NoError(t, err)
 
 		// when: applying marker replacements with next calver version
-		updated, changed, err := location.Apply(string(input), "2026.03.1", defaultScheme)
+		updated, changed, err := location.Apply(string(input), "2026.3.1", defaultScheme)
 
 		// then: values inside block are updated and outside is unchanged
 		testastic.NoError(t, err)
@@ -534,14 +534,14 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		}, "\n")
 
 		// when: applying marker replacements with next calver version
-		updated, changed, err := location.Apply(content, "2026.03.1", defaultScheme)
+		updated, changed, err := location.Apply(content, "2026.3.1", defaultScheme)
 
-		// then: the inline month marker uses zero-padded month while block lines use version
+		// then: the inline month marker uses the month while block lines use version
 		expected := strings.Join([]string{
 			"# x-yeet-start-version",
-			`version = "2026.03.1"`,
-			"month = 03 # x-yeet-month",
-			`app = "2026.03.1"`,
+			`version = "2026.3.1"`,
+			"month = 3 # x-yeet-month",
+			`app = "2026.3.1"`,
 			"# x-yeet-end",
 		}, "\n")
 
@@ -589,7 +589,7 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		content := "MAJOR=2025 # x-yeet-major"
 
 		// when: applying marker replacements with default calver
-		updated, changed, err := location.Apply(content, "2026.03.1", defaultScheme)
+		updated, changed, err := location.Apply(content, "2026.3.1", defaultScheme)
 
 		// then: the scope/scheme mismatch surfaces with the year suggestion
 		testastic.ErrorIs(t, err, versionfile.ErrMarkerSchemeMismatch)
@@ -598,7 +598,7 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		testastic.Equal(
 			t,
 			"apply markers: yeet marker scope not valid for configured scheme: \"x-yeet-major\" at line 1 is not "+
-				"valid for calver format \"YYYY.0M.MICRO\" (use \"x-yeet-year\")",
+				"valid for calver format \"YYYY.M.MICRO\" (use \"x-yeet-year\")",
 			err.Error(),
 		)
 	})
@@ -609,8 +609,8 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		// given: an x-yeet-day marker in a calver format with no day token
 		content := "DAY=2 # x-yeet-day"
 
-		// when: applying marker replacements with default calver (YYYY.0M.MICRO)
-		updated, changed, err := location.Apply(content, "2026.03.1", defaultScheme)
+		// when: applying marker replacements with default calver (YYYY.M.MICRO)
+		updated, changed, err := location.Apply(content, "2026.3.1", defaultScheme)
 
 		// then: the scope/format mismatch surfaces with a calver-format hint
 		testastic.ErrorIs(t, err, versionfile.ErrMarkerSchemeMismatch)
@@ -619,7 +619,7 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		testastic.Equal(
 			t,
 			"apply markers: yeet marker scope not valid for configured scheme: \"x-yeet-day\" at line 1 is not "+
-				"valid for calver format \"YYYY.0M.MICRO\" "+
+				"valid for calver format \"YYYY.M.MICRO\" "+
 				"(the configured calver format has no day token)",
 			err.Error(),
 		)
@@ -632,12 +632,12 @@ func TestApplyGenericMarkers_CalVer(t *testing.T) {
 		content := "config: month=11 retries=4 timeout=30 # x-yeet-month"
 
 		// when: applying marker replacements
-		updated, changed, err := location.Apply(content, "2026.03.1", defaultScheme)
+		updated, changed, err := location.Apply(content, "2026.3.1", defaultScheme)
 
-		// then: only the first numeric (11→03) is replaced, later 4 and 30 are untouched
+		// then: only the first numeric (11→3) is replaced, later 4 and 30 are untouched
 		testastic.NoError(t, err)
 		testastic.True(t, changed)
-		testastic.Equal(t, "config: month=03 retries=4 timeout=30 # x-yeet-month", updated)
+		testastic.Equal(t, "config: month=3 retries=4 timeout=30 # x-yeet-month", updated)
 	})
 }
 

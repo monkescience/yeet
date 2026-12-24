@@ -255,7 +255,7 @@ func TestSemVerSupportedReleaseControls(t *testing.T) {
 func TestCalVerReleaseControls(t *testing.T) {
 	t.Parallel()
 
-	cv := newCalVer(t, "YY.MM.MICRO", "v", nil)
+	cv := newCalVer(t, "YY.M.MICRO", "v", nil)
 
 	t.Run("supports a prerelease channel but not release-as", func(t *testing.T) {
 		t.Parallel()

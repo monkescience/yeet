@@ -92,7 +92,7 @@ func TestCalVerOrderedRefs(t *testing.T) {
 			want: []string{"v2027.01.1", "v2026.12.9", "v2026.02.1", "v2026.01.5"},
 		},
 		{
-			name: "orders short years and unpadded months numerically", format: "YY.MM.MICRO",
+			name: "orders short years and unpadded months numerically", format: "YY.M.MICRO",
 			refs: []string{"v26.2.9", "v26.10.1", "v27.1.1", "v25.12.9"},
 			want: []string{"v27.1.1", "v26.10.1", "v26.2.9", "v25.12.9"},
 		},
@@ -122,7 +122,7 @@ func TestCalVerOrderedRefs(t *testing.T) {
 			want: []string{"v2026.03.01.1", "v2026.02.28.1", "v2026.02.27.5"},
 		},
 		{
-			name: "orders weeks numerically", format: "YY.WW.MICRO",
+			name: "orders weeks numerically", format: "YY.W.MICRO",
 			refs: []string{"v26.5.1", "v26.10.1", "v26.54.1", "v26.0.1"},
 			want: []string{"v26.10.1", "v26.5.1"},
 		},

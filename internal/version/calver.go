@@ -13,7 +13,7 @@ import (
 
 var _ Strategy = (*CalVer)(nil)
 
-const DefaultCalVerFormat = "YYYY.0M.MICRO"
+const DefaultCalVerFormat = "YYYY.M.MICRO"
 
 const (
 	maxMonth = 12
@@ -258,25 +258,26 @@ type calverFormatPart struct {
 	literal string
 }
 
-type calverTokenSpec struct {
-	text  string
-	token calverToken
+var calverTokens = []calverToken{
+	calverTokenMicro,
+	calverTokenYearFull,
+	calverTokenYearShort,
+	calverTokenYearPad,
+	calverTokenMonth,
+	calverTokenMonthPad,
+	calverTokenWeek,
+	calverTokenWeekPad,
+	calverTokenDay,
+	calverTokenDayPad,
 }
 
-var calverTokenSpecs = []calverTokenSpec{
-	{text: string(calverTokenMicro), token: calverTokenMicro},
-	{text: string(calverTokenYearFull), token: calverTokenYearFull},
-	{text: string(calverTokenYearShort), token: calverTokenYearShort},
-	{text: string(calverTokenYearPad), token: calverTokenYearPad},
-	{text: "MM", token: calverTokenMonth},
-	{text: string(calverTokenMonth), token: calverTokenMonth},
-	{text: string(calverTokenMonthPad), token: calverTokenMonthPad},
-	{text: "WW", token: calverTokenWeek},
-	{text: string(calverTokenWeek), token: calverTokenWeek},
-	{text: string(calverTokenWeekPad), token: calverTokenWeekPad},
-	{text: "DD", token: calverTokenDay},
-	{text: string(calverTokenDay), token: calverTokenDay},
-	{text: string(calverTokenDayPad), token: calverTokenDayPad},
+var removedCalVerTokens = []struct {
+	text        string
+	replacement calverToken
+}{
+	{text: "MM", replacement: calverTokenMonth},
+	{text: "WW", replacement: calverTokenWeek},
+	{text: "DD", replacement: calverTokenDay},
 }
 
 func compileCalVerFormat(rawFormat string) (calverFormat, error) {
@@ -293,18 +294,24 @@ func compileCalVerFormat(rawFormat string) (calverFormat, error) {
 	}
 
 	compiled.optionalMicro = optionalMicro
-	seen := make(map[calverToken]string)
+	seen := make(map[calverToken]struct{})
 
 	for idx := 0; idx < len(pattern); {
-		if spec, ok := matchCalVerToken(pattern[idx:]); ok {
-			if first, ok := seen[spec.token]; ok {
-				return calverFormat{}, duplicateCalVerTokenError(first, spec.text, format)
+		err = rejectRemovedCalVerToken(pattern[idx:], format)
+		if err != nil {
+			return calverFormat{}, err
+		}
+
+		if token, ok := matchCalVerToken(pattern[idx:]); ok {
+			if _, duplicate := seen[token]; duplicate {
+				return calverFormat{}, fmt.Errorf(
+					"%w: duplicate %s token in calver format %q", ErrInvalidVersion, token, format)
 			}
 
-			seen[spec.token] = spec.text
-			compiled.parts = append(compiled.parts, calverFormatPart{token: spec.token})
-			compiled.tokens = append(compiled.tokens, spec.token)
-			idx += len(spec.text)
+			seen[token] = struct{}{}
+			compiled.parts = append(compiled.parts, calverFormatPart{token: token})
+			compiled.tokens = append(compiled.tokens, token)
+			idx += len(token)
 
 			continue
 		}
@@ -317,10 +324,7 @@ func compileCalVerFormat(rawFormat string) (calverFormat, error) {
 
 			if pattern[idx] != '.' {
 				return calverFormat{}, fmt.Errorf(
-					"%w: calver format only supports dots as separators: %q",
-					ErrInvalidVersion,
-					format,
-				)
+					"%w: calver format only supports dots as separators: %q", ErrInvalidVersion, format)
 			}
 
 			idx++
@@ -358,21 +362,23 @@ func stripOptionalMicro(format string) (string, bool, error) {
 	return base + optional, true, nil
 }
 
-func duplicateCalVerTokenError(first, second, format string) error {
-	if first != second {
-		return fmt.Errorf(
-			"%w: calver format uses %s and %s, which are the same token: %q",
-			ErrInvalidVersion,
-			first,
-			second,
-			format,
-		)
+func rejectRemovedCalVerToken(s, format string) error {
+	for _, removed := range removedCalVerTokens {
+		if strings.HasPrefix(s, removed.text) {
+			return fmt.Errorf(
+				"%w: calver format token %s is not supported, use %s: %q",
+				ErrInvalidVersion,
+				removed.text,
+				removed.replacement,
+				format,
+			)
+		}
 	}
 
-	return fmt.Errorf("%w: duplicate %s token in calver format %q", ErrInvalidVersion, second, format)
+	return nil
 }
 
-func validateCompiledCalVerFormat(format string, compiled *calverFormat, seen map[calverToken]string) error {
+func validateCompiledCalVerFormat(format string, compiled *calverFormat, seen map[calverToken]struct{}) error {
 	if len(compiled.parts) == 0 || compiled.parts[0].literal != "" || compiled.parts[len(compiled.parts)-1].literal != "" {
 		return fmt.Errorf("%w: calver format must start and end with a token: %q", ErrInvalidVersion, format)
 	}
@@ -430,17 +436,17 @@ func validateCompiledCalVerFormat(format string, compiled *calverFormat, seen ma
 	return nil
 }
 
-func matchCalVerToken(s string) (calverTokenSpec, bool) {
-	for _, spec := range calverTokenSpecs {
-		if strings.HasPrefix(s, spec.text) {
-			return spec, true
+func matchCalVerToken(s string) (calverToken, bool) {
+	for _, token := range calverTokens {
+		if strings.HasPrefix(s, string(token)) {
+			return token, true
 		}
 	}
 
-	return calverTokenSpec{}, false
+	return "", false
 }
 
-func countSeen(seen map[calverToken]string, tokens ...calverToken) int {
+func countSeen(seen map[calverToken]struct{}, tokens ...calverToken) int {
 	count := 0
 
 	for _, token := range tokens {

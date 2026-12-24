@@ -27,12 +27,12 @@ To pick a version yourself, use a [`Release-As` footer](commits.md#force-a-versi
 
 ## Calver
 
-The default format is `YYYY.0M.MICRO`, for example `2026.09.3`.
+The default format is `YYYY.M.MICRO`, for example `2026.9.3`, which is also valid semver.
 `MICRO` counts releases within the period and resets when the period changes.
 
-On a [prerelease channel](release.md#prerelease-channels), yeet adds the channel suffix to the version the next stable release would get, such as `2026.09.4-beta.1`.
+On a [prerelease channel](release.md#prerelease-channels), yeet adds the channel suffix to the version the next stable release would get, such as `2026.9.4-beta.1`.
 The counter increases while that version stays the same and restarts at 1 when it changes, such as after a stable release or in a new period.
-A stable release in the same period then takes that version, such as `2026.09.4`.
+A stable release in the same period then takes that version, such as `2026.9.4`.
 
 ```yaml
 versioning: calver
@@ -53,7 +53,7 @@ In a format with a month or week token, write the end as `[.MICRO]` to make the 
 With `YYYY.M.D[.MICRO]`, releases on 11 September 2026 are `2026.9.11`, then `2026.9.11.1`.
 In that mode, a version with an explicit `.0` is not valid, and the `x-yeet-micro` marker is set to `0` for a release without the segment.
 Tokens starting with `0` are zero-padded.
-`MM`, `WW`, and `DD` are deprecated aliases for `M`, `W`, and `D`. They are not zero-padded, and a format cannot use an alias together with its short form.
+Strict semver tools can reject versions with leading zeros.
 Week cannot be combined with month or day, and day requires month.
 
 Weeks follow ISO 8601 and start on Monday.
@@ -67,6 +67,10 @@ yeet reads existing tags with the current format, so changing it later is not su
 Old tags that no longer match the format are ignored, and old tags that still match are read with the new meaning.
 For example, after switching from `YYYY.0M.MICRO` to `YYYY.0W.MICRO`, the tag `2026.09.3` reads as week 9, and after switching to `YYYY.0M.0D[.MICRO]`, the tag `2026.09.30` reads as 30 September.
 This can produce a wrong next version or fail the release because the latest tag looks like a future date.
+
+Switching only between a padded token and its unpadded form is safe, because yeet reads both forms in existing tags.
+With the default `YYYY.M.MICRO`, a release after the tag `2026.09.3` in the same month is `2026.9.4`.
+To keep zero-padded versions, set `format: YYYY.0M.MICRO`.
 
 ## Related documentation
 

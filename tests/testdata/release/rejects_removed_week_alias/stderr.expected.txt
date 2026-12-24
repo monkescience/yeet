@@ -1,0 +1,1 @@
+ERROR invalid configuration: calver.format: calver format token WW is not supported, use W: "YYYY.WW.MICRO" path={{anyString}}

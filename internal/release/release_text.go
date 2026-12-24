@@ -1,6 +1,7 @@
 package release
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -80,7 +81,7 @@ func preferredPREntry(plan TargetPlan) changelog.Entry {
 func renderPlanMetadata(plan TargetPlan, entry changelog.Entry) string {
 	var body strings.Builder
 
-	previousTag := planPreviousTag(plan)
+	previousTag := cmp.Or(plan.previousRef, "none")
 
 	nextTag := plan.NextTag
 
@@ -101,27 +102,6 @@ func renderPlanMetadata(plan TargetPlan, entry changelog.Entry) string {
 	}
 
 	return body.String()
-}
-
-func planPreviousTag(plan TargetPlan) string {
-	if strings.TrimSpace(plan.CurrentVersion) == "" {
-		return "none"
-	}
-
-	prefix := planTagPrefix(plan)
-	if prefix == "" {
-		return plan.CurrentVersion
-	}
-
-	return prefix + plan.CurrentVersion
-}
-
-func planTagPrefix(plan TargetPlan) string {
-	if plan.NextTag != "" && plan.NextVersion != "" && strings.HasSuffix(plan.NextTag, plan.NextVersion) {
-		return strings.TrimSuffix(plan.NextTag, plan.NextVersion)
-	}
-
-	return ""
 }
 
 func compareRange(compareURL string) string {
