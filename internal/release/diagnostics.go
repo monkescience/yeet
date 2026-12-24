@@ -1,6 +1,7 @@
 package release
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/monkescience/yeet/internal/forge"
@@ -126,6 +127,7 @@ type PendingReleaseError struct {
 	Branch     string
 	Problem    string
 	Hint       string
+	Mismatch   *ManifestMismatch
 	cause      error
 }
 
@@ -133,11 +135,80 @@ func (e *PendingReleaseError) Error() string { return e.cause.Error() }
 
 func (e *PendingReleaseError) Unwrap() error { return e.cause }
 
+type ManifestMismatch struct {
+	Field    string
+	Expected string
+	Actual   string
+}
+
 type ManifestError struct {
 	Reference string
+	Mismatch  *ManifestMismatch
 	cause     error
 }
 
 func (e *ManifestError) Error() string { return e.cause.Error() }
 
 func (e *ManifestError) Unwrap() error { return e.cause }
+
+func invalidManifestError(pullRequest *forge.PullRequest, cause error) error {
+	return &ManifestError{Reference: pullRequestReference(pullRequest), cause: cause}
+}
+
+func manifestMismatchError(pullRequest *forge.PullRequest, field, expected, actual string) error {
+	return &ManifestError{
+		Reference: pullRequestReference(pullRequest),
+		Mismatch:  &ManifestMismatch{Field: field, Expected: expected, Actual: actual},
+		cause:     fmt.Errorf("%w: %s %q does not match %q", errInvalidReleaseManifest, field, actual, expected),
+	}
+}
+
+type ChangelogEntryError struct {
+	Tag     string
+	Path    string
+	Problem string
+	cause   error
+}
+
+func (e *ChangelogEntryError) Error() string { return e.cause.Error() }
+
+func (e *ChangelogEntryError) Unwrap() error { return e.cause }
+
+type BranchNotFoundError struct {
+	Branch    string
+	ConfigKey string
+	cause     error
+}
+
+func (e *BranchNotFoundError) Error() string { return e.cause.Error() }
+
+func (e *BranchNotFoundError) Unwrap() error { return e.cause }
+
+type operationError struct {
+	operation string
+	cause     error
+}
+
+func (e *operationError) Error() string { return e.cause.Error() }
+
+func (e *operationError) Unwrap() error { return e.cause }
+
+func operationFailed(operation string, err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return &operationError{operation: operation, cause: err}
+}
+
+func innermostOperation(err error, enclosing string) string {
+	for {
+		failed, ok := errors.AsType[*operationError](err)
+		if !ok {
+			return enclosing
+		}
+
+		enclosing = failed.operation
+		err = failed.cause
+	}
+}

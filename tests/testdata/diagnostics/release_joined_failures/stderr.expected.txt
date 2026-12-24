@@ -1,2 +1,2 @@
-ERROR provider request failed unit=target:default phase=reconciliation status=400 provider=azuredevops further_failures=1 hint="inspect the failed request with --verbose"
-DEBUG provider request failed unit=target:default phase=reconciliation status=403 provider=azuredevops hint="check token permissions, repository access, and provider policy"
+ERROR provider request failed unit=target:default phase=reconciliation status=400 provider=azuredevops operation="label release pull request as pending" further_failures=1 hint="rerun with --verbose for details"
+DEBUG provider request failed unit=target:default phase=reconciliation status=403 provider=azuredevops operation="label release pull request as pending" hint="check token permissions, repository access, and provider policy, or rerun with --verbose for details"

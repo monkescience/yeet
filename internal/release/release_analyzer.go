@@ -74,7 +74,7 @@ func (a *releaseAnalyzer) scanHistory(
 ) (*historyScan, error) {
 	tags, err := a.history.ListTags(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list tags: %w", err)
+		return nil, operationFailed("list tags", fmt.Errorf("list tags: %w", err))
 	}
 
 	targets := a.sharedHistoryTargets(selection)

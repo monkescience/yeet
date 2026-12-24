@@ -194,6 +194,11 @@ func (e *LabelError) Unwrap() error {
 }
 
 func ErrorStatus(err error) int {
+	request, ok := errors.AsType[*RequestError](err)
+	if ok && request.Status != 0 {
+		return request.Status
+	}
+
 	if _, response := errorResponse(err); response != nil { //nolint:bodyclose // SDK owns the response body
 		return response.StatusCode
 	}

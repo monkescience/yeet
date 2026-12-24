@@ -126,7 +126,8 @@ func (p *releasePublisher) findMergedReleasePR(
 			unit.ReleaseBranch,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("find independent merged release PR: %w", err)
+			return nil, operationFailed("find merged release pull request",
+				fmt.Errorf("find independent merged release PR: %w", err))
 		}
 
 		return pullRequest, nil
@@ -138,7 +139,8 @@ func (p *releasePublisher) findMergedReleasePR(
 		r.cfg.Release.Labels.Pending,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("find combined merged release PR: %w", err)
+		return nil, operationFailed("find merged release pull request",
+			fmt.Errorf("find combined merged release PR: %w", err))
 	}
 
 	return pullRequest, nil
@@ -195,7 +197,7 @@ func (p *releasePublisher) preflightReleasePRTagging(ctx context.Context) error 
 
 	err := p.publisher.PreflightReleasePRTagging(ctx, taggedLabel)
 	if err != nil {
-		return fmt.Errorf("preflight release PR tagging: %w", err)
+		return operationFailed("check release labels", fmt.Errorf("preflight release PR tagging: %w", err))
 	}
 
 	return nil
@@ -274,7 +276,13 @@ func (p *releasePublisher) createReleaseForTag(
 			return recovered, nil
 		}
 
-		return nil, fmt.Errorf("create release: %w", err)
+		if mismatch, ok := errors.AsType[*forge.ReleaseTagMismatchError](recoveryErr); ok {
+			mismatch.CreateErr = err
+
+			return nil, mismatch
+		}
+
+		return nil, operationFailed("create release", fmt.Errorf("create release: %w", err))
 	}
 
 	slog.InfoContext(ctx, "created release",
@@ -309,7 +317,7 @@ func (p *releasePublisher) existingReleaseForTag(
 	releaseInfo, err := p.publisher.GetReleaseByTag(ctx, tag)
 	if err != nil {
 		if !errors.Is(err, forge.ErrNoRelease) {
-			return nil, false, fmt.Errorf("get release by tag %q: %w", tag, err)
+			return nil, false, operationFailed("look up release", fmt.Errorf("get release by tag %q: %w", tag, err))
 		}
 
 		return nil, false, nil
@@ -317,13 +325,11 @@ func (p *releasePublisher) existingReleaseForTag(
 
 	actualCommitSHA := strings.TrimSpace(releaseInfo.CommitSHA)
 	if actualCommitSHA == "" || !strings.EqualFold(actualCommitSHA, strings.TrimSpace(expectedCommitSHA)) {
-		return nil, false, fmt.Errorf(
-			"%w: tag %q resolves to %q, expected %q",
-			forge.ErrReleaseTagMismatch,
-			tag,
-			actualCommitSHA,
-			expectedCommitSHA,
-		)
+		return nil, false, &forge.ReleaseTagMismatchError{
+			Tag:               tag,
+			CommitSHA:         actualCommitSHA,
+			ExpectedCommitSHA: strings.TrimSpace(expectedCommitSHA),
+		}
 	}
 
 	slog.InfoContext(ctx, "release already exists", slog.String("tag", tag))
@@ -352,18 +358,26 @@ func (p *releasePublisher) releaseNotesFromChangelog(
 	changelogBody, err := p.changelogs.get(r.run.baseBranch, changelogFile, func() (string, error) {
 		content, getErr := p.source.GetFile(ctx, changelogFile)
 		if getErr != nil {
-			return "", fmt.Errorf("get changelog file %s: %w", changelogFile, getErr)
+			return "", operationFailed("read changelog", fmt.Errorf("get changelog file %s: %w", changelogFile, getErr))
 		}
 
 		return content, nil
 	})
+	if errors.Is(err, forge.ErrFileNotFound) {
+		return "", &ChangelogEntryError{
+			Tag: tag, Path: changelogFile, Problem: "changelog file does not exist", cause: err,
+		}
+	}
+
 	if err != nil {
 		return "", err
 	}
 
 	entry, err := changelog.EntryByTag(changelogBody, tag)
 	if err != nil {
-		return "", fmt.Errorf("read changelog entry for %s: %w", tag, err)
+		return "", &ChangelogEntryError{
+			Tag: tag, Path: changelogFile, cause: fmt.Errorf("read changelog entry for %s: %w", tag, err),
+		}
 	}
 
 	return entry, nil

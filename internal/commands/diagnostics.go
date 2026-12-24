@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -14,12 +15,15 @@ import (
 	"github.com/spf13/pflag"
 )
 
+const hintRerunVerbose = "rerun with --verbose for details"
+
 type diagnostic struct {
 	message      string
 	hint         string
 	attrs        []slog.Attr
 	verboseAttrs []slog.Attr
 	knownCause   string
+	generic      bool
 	rawCause     bool
 }
 
@@ -65,6 +69,18 @@ func (d *diagnostic) cause(err error) string {
 	}
 
 	return ""
+}
+
+func (d *diagnostic) describeUnknown(err error) {
+	if d.hint == "" {
+		d.hint = hintRerunVerbose
+	}
+
+	for cause := errors.Unwrap(err); cause != nil; cause = errors.Unwrap(err) {
+		err = cause
+	}
+
+	d.verboseAttrs = append(d.verboseAttrs, slog.String("error_type", fmt.Sprintf("%T", err)))
 }
 
 func (d *diagnostic) explain(problem string) {
@@ -138,6 +154,8 @@ func commandDiagnostic(cmd *cobra.Command, err error) diagnostic {
 	if cmd.Name() == "init" {
 		return initDiagnostic(err)
 	}
+
+	d.describeUnknown(err)
 
 	return d
 }
@@ -228,6 +246,8 @@ func initDiagnostic(err error) diagnostic {
 		d.hint = "create the parent directory or choose another --config path"
 	case errors.Is(err, os.ErrPermission):
 		d.hint = "choose a writable --config path"
+	default:
+		d.describeUnknown(err)
 	}
 
 	return d

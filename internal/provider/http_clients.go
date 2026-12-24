@@ -51,6 +51,7 @@ func newTracedRetryableClientWithConfig(
 	client.RetryWaitMin = network.Retry.MinBackoff
 	client.RetryWaitMax = network.Retry.MaxBackoff
 	client.CheckRetry = methodAwareRetryPolicy
+	client.ErrorHandler = requestErrorHandler(forge)
 	client.Logger = nil
 	client.HTTPClient.Timeout = network.RequestTimeout
 

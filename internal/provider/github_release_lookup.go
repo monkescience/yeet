@@ -161,13 +161,11 @@ func (g *GitHub) ensureAnnotatedTag(ctx context.Context, tagName, ref, message s
 func validateReleaseTagCommit(tagName, actualCommitSHA, expectedCommitSHA string) error {
 	if strings.TrimSpace(actualCommitSHA) == "" ||
 		!strings.EqualFold(strings.TrimSpace(actualCommitSHA), strings.TrimSpace(expectedCommitSHA)) {
-		return fmt.Errorf(
-			"%w: tag %q resolves to %q, expected %q",
-			forge.ErrReleaseTagMismatch,
-			tagName,
-			actualCommitSHA,
-			expectedCommitSHA,
-		)
+		return &forge.ReleaseTagMismatchError{
+			Tag:               tagName,
+			CommitSHA:         strings.TrimSpace(actualCommitSHA),
+			ExpectedCommitSHA: strings.TrimSpace(expectedCommitSHA),
+		}
 	}
 
 	return nil

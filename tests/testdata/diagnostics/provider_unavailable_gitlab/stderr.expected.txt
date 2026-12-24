@@ -1,0 +1,1 @@
+ERROR provider is unavailable status=503 provider=gitlab method=GET path=/api/v4/projects/group%2Fservice/repository/branches/main request_id=request-123 hint="check provider availability and inspect remote state before retrying"

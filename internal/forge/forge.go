@@ -150,6 +150,31 @@ var (
 	ErrPaginationLimitExceeded = errors.New("pagination safety limit exceeded")
 )
 
+type ReleaseTagMismatchError struct {
+	Tag               string
+	CommitSHA         string
+	ExpectedCommitSHA string
+	CreateErr         error
+}
+
+func (e *ReleaseTagMismatchError) Error() string {
+	return fmt.Sprintf(
+		"%s: tag %q resolves to %q, expected %q",
+		ErrReleaseTagMismatch,
+		e.Tag,
+		e.CommitSHA,
+		e.ExpectedCommitSHA,
+	)
+}
+
+func (e *ReleaseTagMismatchError) Unwrap() []error {
+	if e.CreateErr == nil {
+		return []error{ErrReleaseTagMismatch}
+	}
+
+	return []error{ErrReleaseTagMismatch, e.CreateErr}
+}
+
 type CommitBoundaryNotFoundError struct {
 	Ref    string
 	Branch string

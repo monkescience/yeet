@@ -1,0 +1,1 @@
+ERROR provider could not be reached provider=azuredevops method=GET path=/contoso/platform/_apis/git/repositories/yeet/refs hint="check network access and provider availability before retrying"

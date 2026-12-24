@@ -129,18 +129,18 @@ func (l *releaseUnitLifecycle) apply(
 ) (releaseUnitBatchOutcome, error) {
 	outcome, err := l.renderUnits(ctx, units)
 	if err != nil {
-		return outcome, err
+		return outcome, operationFailed("render release", err)
 	}
 
 	err = l.preflight(ctx, units)
 	if err != nil {
-		return outcome, err
+		return outcome, operationFailed("check open release pull requests", err)
 	}
 
 	l.logReleaseAnalysis(ctx, units)
 
-	reconciliationErr := l.reconcile(ctx, units, &outcome)
-	autoMergeErr := l.autoMergeUnits(ctx, &outcome)
+	reconciliationErr := operationFailed("reconcile release pull requests", l.reconcile(ctx, units, &outcome))
+	autoMergeErr := operationFailed("merge and publish release", l.autoMergeUnits(ctx, &outcome))
 
 	return outcome, errors.Join(reconciliationErr, autoMergeErr)
 }
@@ -181,7 +181,7 @@ func (l *releaseUnitLifecycle) validateNoIncompatibleOpenReleasePR(ctx context.C
 		l.core.cfg.Release.Labels.Pending,
 	)
 	if err != nil {
-		return fmt.Errorf("find incompatible release PRs: %w", err)
+		return operationFailed("find open release pull requests", fmt.Errorf("find incompatible release PRs: %w", err))
 	}
 
 	if l.core.cfg.Release.PullRequestMode != config.PullRequestModeIndependent {
@@ -253,6 +253,12 @@ func validateIndependentOpenReleasePRs(pullRequests []*forge.PullRequest, config
 
 func incompatiblePendingReleaseError(pullRequest *forge.PullRequest, configuredUnits []releaseUnit) error {
 	unit, _, matchErr := matchReleaseUnit(pullRequest, configuredUnits)
+
+	var mismatch *ManifestMismatch
+	if manifest, ok := errors.AsType[*ManifestError](matchErr); ok {
+		mismatch = manifest.Mismatch
+	}
+
 	problem := "release manifest does not match the current configuration"
 	unitID := ""
 
@@ -271,6 +277,7 @@ func incompatiblePendingReleaseError(pullRequest *forge.PullRequest, configuredU
 		Branch:     strings.TrimSpace(pullRequest.Branch),
 		Problem:    problem,
 		Hint:       remedy,
+		Mismatch:   mismatch,
 		cause: fmt.Errorf(
 			"%w: incompatible release %s %s: %v, %s",
 			ErrMultiplePendingReleasePRs,
@@ -438,7 +445,8 @@ func (l *releaseUnitLifecycle) collectIndependentMergedUnits(
 
 	errList := make([]error, 0)
 	if err != nil {
-		errList = append(errList, fmt.Errorf("find independent merged release PRs: %w", err))
+		errList = append(errList, operationFailed("find merged release pull requests",
+			fmt.Errorf("find independent merged release PRs: %w", err)))
 	}
 
 	matched := make([]mergedReleaseUnit, 0, len(pullRequests))
@@ -653,18 +661,26 @@ func matchReleaseUnit(
 		unitID = combinedReleaseUnitID
 	}
 
+	branch := strings.TrimSpace(pullRequest.Branch)
+	configuredIDs := make([]string, 0, len(units))
+
 	for index, unit := range units {
-		if unit.ID == unitID && unit.ReleaseBranch == strings.TrimSpace(pullRequest.Branch) {
-			return unit, index, nil
+		if unit.ID != unitID {
+			configuredIDs = append(configuredIDs, unit.ID)
+
+			continue
 		}
+
+		if unit.ReleaseBranch != branch {
+			return releaseUnit{}, -1, manifestMismatchError(
+				pullRequest, manifestFieldBranch, unit.ReleaseBranch, branch)
+		}
+
+		return unit, index, nil
 	}
 
-	return releaseUnit{}, -1, fmt.Errorf(
-		"%w: merged pull request branch %q and unit %q do not match the configured release layout",
-		errInvalidReleaseManifest,
-		pullRequest.Branch,
-		unitID,
-	)
+	return releaseUnit{}, -1, manifestMismatchError(
+		pullRequest, manifestFieldUnit, strings.Join(configuredIDs, ", "), unitID)
 }
 
 func multiplePendingReleasePRError(pendingPRs []*forge.PullRequest) error {
@@ -734,7 +750,7 @@ func (l *releaseUnitLifecycle) findPendingPRs(
 		expectedBranches...,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("find pending release PRs: %w", err)
+		return nil, operationFailed("find open release pull requests", fmt.Errorf("find pending release PRs: %w", err))
 	}
 
 	return pullRequests, nil
@@ -815,7 +831,7 @@ func (l *releaseUnitLifecycle) adoptUnlabeledReleasePR(ctx context.Context, exis
 
 	err := l.forge.EnsureReleasePROpen(ctx, existing.Number)
 	if err != nil {
-		return fmt.Errorf("adopt unlabeled release PR: %w", err)
+		return operationFailed("adopt unlabeled release pull request", fmt.Errorf("adopt unlabeled release PR: %w", err))
 	}
 
 	slog.InfoContext(ctx, "adopting unlabeled pull request", slog.String("url", existing.URL))
@@ -830,7 +846,8 @@ func (l *releaseUnitLifecycle) adoptUnlabeledReleasePR(ctx context.Context, exis
 				slog.Any("reviewers", l.core.cfg.Release.Reviewers),
 			)
 		case err != nil:
-			return fmt.Errorf("request reviewers for unlabeled release PR: %w", err)
+			return operationFailed("request release reviewers",
+				fmt.Errorf("request reviewers for unlabeled release PR: %w", err))
 		}
 	}
 
@@ -856,7 +873,7 @@ func (l *releaseUnitLifecycle) preserveExistingChangelogEdits(
 
 	manifest, hasManifest, err := releaseManifestFromBody(existing.Body)
 	if err != nil {
-		return plans, fmt.Errorf("parse existing release PR manifest: %w", err)
+		return plans, invalidManifestError(existing, fmt.Errorf("parse existing release PR manifest: %w", err))
 	}
 
 	if hasManifest {
@@ -939,7 +956,8 @@ func (l *releaseUnitLifecycle) releaseBranchChangelog(ctx context.Context, branc
 	return l.changelogs.get(branch, path, func() (string, error) {
 		content, err := l.forge.GetFile(ctx, branch, path)
 		if err != nil {
-			return "", fmt.Errorf("get release branch changelog file %s: %w", path, err)
+			return "", operationFailed("read release branch changelog",
+				fmt.Errorf("get release branch changelog file %s: %w", path, err))
 		}
 
 		return content, nil
@@ -994,7 +1012,8 @@ func (l *releaseUnitLifecycle) autoMerge(
 	if r.run.autoMerge.mode == config.AutoMergeModeProvider {
 		err := l.forge.EnsureAutoMerge(ctx, pullRequest.Number, mergeOptions)
 		if err != nil {
-			return nil, fmt.Errorf("schedule release PR #%d %s: %w", pullRequest.Number, pullRequest.URL, err)
+			return nil, operationFailed("schedule release pull request auto-merge",
+				fmt.Errorf("schedule release PR #%d %s: %w", pullRequest.Number, pullRequest.URL, err))
 		}
 
 		slog.InfoContext(ctx, "provider accepted pull request auto-merge",
@@ -1010,7 +1029,7 @@ func (l *releaseUnitLifecycle) autoMerge(
 
 	mergeSHA, err := l.forge.MergeReleasePR(ctx, pullRequest.Number, mergeOptions)
 	if err != nil {
-		return nil, fmt.Errorf("merge release PR: %w", err)
+		return nil, operationFailed("merge release pull request", fmt.Errorf("merge release PR: %w", err))
 	}
 
 	slog.InfoContext(ctx, "merged release pull request", slog.String("url", pullRequest.URL))
@@ -1038,7 +1057,7 @@ func (l *releaseUnitLifecycle) updateExisting(
 ) (*forge.PullRequest, error) {
 	err := l.forge.EnsureReleasePROpen(ctx, existing.Number)
 	if err != nil {
-		return nil, fmt.Errorf("update release PR: %w", err)
+		return nil, operationFailed("update release pull request", fmt.Errorf("update release PR: %w", err))
 	}
 
 	pushedSHA, err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
@@ -1048,7 +1067,7 @@ func (l *releaseUnitLifecycle) updateExisting(
 
 	err = l.forge.UpdateReleasePR(ctx, existing.Number, pushedSHA, prOpts)
 	if err != nil {
-		return nil, fmt.Errorf("update release PR: %w", err)
+		return nil, operationFailed("update release pull request", fmt.Errorf("update release PR: %w", err))
 	}
 
 	existing.Title = prOpts.Title
@@ -1076,7 +1095,7 @@ func (l *releaseUnitLifecycle) createNew(
 
 	pr, err := l.forge.CreateReleasePR(ctx, prOpts)
 	if err != nil {
-		return nil, fmt.Errorf("create release PR: %w", err)
+		return nil, operationFailed("create release pull request", fmt.Errorf("create release PR: %w", err))
 	}
 
 	err = l.labels.opened(ctx, pr.Number)

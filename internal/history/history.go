@@ -337,11 +337,14 @@ func (s *Source) resolveHistoryHead(ctx context.Context, repo *git.Repository) (
 	}
 
 	if !strings.EqualFold(head.Hash().String(), remoteHead) {
+		problem, compareErr := s.remoteMismatchProblem(ctx, head.Hash().String(), remoteHead)
+
 		return nil, &CheckoutError{
-			Problem:    s.remoteMismatchProblem(ctx, head.Hash().String(), remoteHead),
+			Problem:    problem,
 			Branch:     s.branch,
 			LocalHead:  head.Hash().String(),
 			RemoteHead: remoteHead,
+			Err:        compareErr,
 		}
 	}
 
@@ -366,9 +369,9 @@ func (s *Source) remoteHeadHistory(
 	}
 
 	if !valid {
-		problem := CheckoutProblemRemoteHeadMissing
-		if s.remoteMismatchProblem(ctx, head.Hash().String(), remoteHead) == CheckoutProblemSuperseded {
-			problem = CheckoutProblemSuperseded
+		problem, compareErr := s.remoteMismatchProblem(ctx, head.Hash().String(), remoteHead)
+		if problem != CheckoutProblemSuperseded {
+			problem = CheckoutProblemRemoteHeadMissing
 		}
 
 		return nil, &CheckoutError{
@@ -377,6 +380,7 @@ func (s *Source) remoteHeadHistory(
 			CurrentBranch: currentBranch,
 			LocalHead:     head.Hash().String(),
 			RemoteHead:    remoteHead,
+			Err:           compareErr,
 		}
 	}
 
@@ -391,7 +395,7 @@ func (s *Source) remoteHeadHistory(
 	return newLocalHistory(repo, hash), nil
 }
 
-func (s *Source) remoteMismatchProblem(ctx context.Context, localHead, remoteHead string) string {
+func (s *Source) remoteMismatchProblem(ctx context.Context, localHead, remoteHead string) (string, error) {
 	behind, err := s.remote.IsAncestor(ctx, localHead, remoteHead)
 	if err != nil {
 		slog.DebugContext(ctx, "could not compare local head with remote branch",
@@ -401,12 +405,12 @@ func (s *Source) remoteMismatchProblem(ctx context.Context, localHead, remoteHea
 			slog.Any("error", err),
 		)
 
-		return CheckoutProblemRemoteMismatch
+		return CheckoutProblemRemoteMismatch, fmt.Errorf("compare local head with remote branch: %w", err)
 	}
 
 	if behind {
-		return CheckoutProblemSuperseded
+		return CheckoutProblemSuperseded, nil
 	}
 
-	return CheckoutProblemRemoteMismatch
+	return CheckoutProblemRemoteMismatch, nil
 }

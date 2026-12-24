@@ -83,6 +83,28 @@ func TestClassifyIndependentRetainsUnscopedFailure(t *testing.T) {
 	testastic.ErrorIs(t, failures[1], finalizationFailure)
 }
 
+func TestClassifyIndependentNamesTheInnermostOperation(t *testing.T) {
+	t.Parallel()
+
+	// given: an operation whose units fail with and without a more specific operation
+	joined := operationFailed("finalize merged release", fmt.Errorf("finalize: %w", errors.Join(
+		&unitError{unit: "target:api", phase: "finalization", cause: errors.New("surprise")},
+		&unitError{
+			unit:  "target:web",
+			phase: "finalization",
+			cause: fmt.Errorf("publish: %w", operationFailed("create release", errors.New("surprise"))),
+		},
+	)))
+
+	// when: classifying the aggregate
+	failures := classifyFailure("release.yaml", joined).Failures()
+
+	// then: each unit reports the closest operation that enclosed its failure
+	testastic.Len(t, failures, 2)
+	testastic.Equal(t, "finalize merged release", failures[0].Operation())
+	testastic.Equal(t, "create release", failures[1].Operation())
+}
+
 func TestClassifyIndependentPreservesSemanticWrapper(t *testing.T) {
 	t.Parallel()
 

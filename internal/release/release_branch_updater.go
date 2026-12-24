@@ -70,7 +70,7 @@ func (u *releaseBranchUpdater) updateFiles(
 
 	pushedSHA, err := u.files.UpdateFiles(ctx, branch, r.run.baseBranch, files, commitSubject)
 	if err != nil {
-		return "", fmt.Errorf("update release branch files: %w", err)
+		return "", operationFailed("update release branch", fmt.Errorf("update release branch files: %w", err))
 	}
 
 	return pushedSHA, nil
@@ -176,7 +176,8 @@ func (u *releaseBranchUpdater) releaseChangelogFileContent(
 			return forge.FileUpdate{Content: changelog.PrependEntry("", changelogEntry)}, nil
 		}
 
-		return forge.FileUpdate{}, fmt.Errorf("get changelog file %s: %w", target.Changelog.File, err)
+		return forge.FileUpdate{}, operationFailed("read changelog",
+			fmt.Errorf("get changelog file %s: %w", target.Changelog.File, err))
 	}
 
 	return forge.FileUpdate{Content: changelog.PrependEntry(existing, changelogEntry), Exists: true}, nil

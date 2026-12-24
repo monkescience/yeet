@@ -29,6 +29,23 @@ yeet finds releases by their labels and does not remember old label names.
 | Problem | Fix |
 |---|---|
 | Release pull request is no longer open | Rerun yeet to finalize a merged release PR/MR or replace a closed one |
+| Release pull request manifest does not match this run | The config changed after the PR/MR was planned. Restore the setting named in `field`, rerun yeet to publish, then change it again. To skip the release, close an open PR/MR, or replace the pending label with the tagged label on a merged one |
+
+## Publishing
+
+| Problem | Fix |
+|---|---|
+| Release tag exists on another commit | yeet never moves a tag. Compare `commit` and `expected_commit`, delete the tag and its release if they are wrong, then rerun |
+| Changelog entry is missing | Restore the `## [<tag>]` heading and its notes in the named file on the release base branch, then rerun |
+
+## Configuration and provider
+
+| Problem | Fix |
+|---|---|
+| Configured branch was not found | Create the branch on the provider or correct the setting named in `config_key`. If the branch exists, check that the token can access the repository |
+| Provider is unavailable or could not be reached | Check the provider status page and network access, then rerun |
+| Provider rate limit exceeded | Wait for the limit to reset, then rerun |
+| Any other error | The error names the failed `operation`. Rerun with `--verbose` for request details |
 
 ## Related documentation
 

@@ -42,6 +42,16 @@ type gitHubGraphQLResponse struct {
 	} `json:"errors"`
 }
 
+// GitHub can answer a rate limited GraphQL request with HTTP 200, and secondary limits may omit the headers.
+func (r gitHubGraphQLResponse) rateLimited(header http.Header) bool {
+	if len(r.Errors) == 0 {
+		return false
+	}
+
+	return remainingRequests(header) == "0" ||
+		strings.Contains(strings.ToLower(r.Errors[0].Message), "rate limit")
+}
+
 type gitHubMergeQueueData struct {
 	Repository *gitHubMergeQueueRepository `json:"repository"`
 }
@@ -345,7 +355,7 @@ func (g *GitHub) gitHubGraphQL(
 	httpResponse, err := g.client.Do(req, &response)
 	if err != nil {
 		if httpResponse != nil && httpResponse.StatusCode >= http.StatusBadRequest &&
-			httpResponse.StatusCode < http.StatusInternalServerError {
+			httpResponse.StatusCode < http.StatusInternalServerError && !ErrorRequestDetails(err).RateLimit {
 			message := err.Error()
 			if failure, ok := errors.AsType[*github.ErrorResponse](err); ok {
 				message = failure.Message
@@ -356,6 +366,10 @@ func (g *GitHub) gitHubGraphQL(
 		}
 
 		return fmt.Errorf("github GraphQL request: %w", err)
+	}
+
+	if response.rateLimited(httpResponse.Header) {
+		return rateLimitError(providerNameGitHub, httpResponse.Response)
 	}
 
 	if len(response.Errors) > 0 {

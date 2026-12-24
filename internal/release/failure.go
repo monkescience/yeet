@@ -53,6 +53,7 @@ type Failure struct { //nolint:errname // the selected release interface is inte
 	cause       error
 	unit        string
 	phase       string
+	operation   string
 	failures    []*Failure
 }
 
@@ -80,6 +81,8 @@ func (f *Failure) Unit() string { return f.unit }
 
 func (f *Failure) Phase() string { return f.phase }
 
+func (f *Failure) Operation() string { return f.operation }
+
 func (f *Failure) Failures() []*Failure { return f.failures }
 
 type unitError struct {
@@ -94,18 +97,18 @@ func (e *unitError) Error() string {
 
 func (e *unitError) Unwrap() error { return e.cause }
 
+type failureScope struct {
+	configPath string
+	unit       string
+	phase      string
+	operation  string
+}
+
 func classifyFailure(configPath string, err error) *Failure {
-	failure := &Failure{
-		kind:       classifyFailureKind(err),
-		configPath: configPath,
-		cause:      err,
-	}
+	scope := failureScope{configPath: configPath}
+	failure := newFailure(err, scope)
 
-	if failure.kind == FailureMergeBlocked {
-		failure.mergeReason = classifyMergeReason(err)
-	}
-
-	failure.failures = classifyIndependentFailures(configPath, err, "", "")
+	failure.failures = classifyIndependentFailures(err, scope)
 	if len(failure.failures) == 0 {
 		failure.failures = []*Failure{failure}
 	}
@@ -113,46 +116,53 @@ func classifyFailure(configPath string, err error) *Failure {
 	return failure
 }
 
-func classifyIndependentFailures(configPath string, err error, unit, phase string) []*Failure {
-	if nested, ok := err.(*unitError); ok { //nolint:errorlint // inspect each node before traversing all joined causes
-		return classifyIndependentFailures(configPath, nested.cause, nested.unit, nested.phase)
-	}
-
-	if isSemanticFailure(err) {
-		return classifyIndependentFailure(configPath, err, unit, phase)
-	}
-
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		var failures []*Failure
-		for _, cause := range joined.Unwrap() {
-			failures = append(failures, classifyIndependentFailures(configPath, cause, unit, phase)...)
-		}
-
-		return failures
-	}
-
-	cause := errors.Unwrap(err)
-	if cause != nil && isIndependentAggregate(cause) {
-		return classifyIndependentFailures(configPath, cause, unit, phase)
-	}
-
-	return classifyIndependentFailure(configPath, err, unit, phase)
-}
-
-func classifyIndependentFailure(configPath string, err error, unit, phase string) []*Failure {
+func newFailure(err error, scope failureScope) *Failure {
 	failure := &Failure{
 		kind:       classifyFailureKind(err),
-		configPath: configPath,
+		configPath: scope.configPath,
 		cause:      err,
-		unit:       unit,
-		phase:      phase,
+		unit:       scope.unit,
+		phase:      scope.phase,
+		operation:  innermostOperation(err, scope.operation),
 	}
 
 	if failure.kind == FailureMergeBlocked {
 		failure.mergeReason = classifyMergeReason(err)
 	}
 
-	return []*Failure{failure}
+	return failure
+}
+
+func classifyIndependentFailures(err error, scope failureScope) []*Failure {
+	if nested, ok := err.(*unitError); ok { //nolint:errorlint // inspect each node before traversing all joined causes
+		scope.unit, scope.phase = nested.unit, nested.phase
+
+		return classifyIndependentFailures(nested.cause, scope)
+	}
+
+	if isSemanticFailure(err) {
+		return []*Failure{newFailure(err, scope)}
+	}
+
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var failures []*Failure
+		for _, cause := range joined.Unwrap() {
+			failures = append(failures, classifyIndependentFailures(cause, scope)...)
+		}
+
+		return failures
+	}
+
+	cause := errors.Unwrap(err)
+	if cause == nil || !isIndependentAggregate(cause) {
+		return []*Failure{newFailure(err, scope)}
+	}
+
+	if failed, ok := err.(*operationError); ok { //nolint:errorlint // only this node owns the enclosing operation
+		scope.operation = failed.operation
+	}
+
+	return classifyIndependentFailures(cause, scope)
 }
 
 func isSemanticFailure(err error) bool {
@@ -166,6 +176,7 @@ func isSemanticFailure(err error) bool {
 		*CommitOverrideError,
 		*FileConflictError,
 		*PendingReleaseError,
+		*forge.ReleaseTagMismatchError,
 		*version.ReleaseAsError,
 		*ManifestError:
 		return true
@@ -200,7 +211,8 @@ func classifyFailureKind(err error) FailureKind {
 		return FailureAuthentication
 	case errors.Is(err, provider.ErrInvalidHost), errors.Is(err, provider.ErrUntrustedHost):
 		return FailureHostTrust
-	case errors.Is(err, errUnconfiguredReleaseBranch),
+	case isBranchNotFound(err),
+		errors.Is(err, errUnconfiguredReleaseBranch),
 		errors.Is(err, errUnknownReleaseChannel),
 		errors.Is(err, errCINonBranchRef):
 		return FailureReleaseBranch
@@ -230,6 +242,12 @@ func classifyFailureKind(err error) FailureKind {
 	default:
 		return FailureUnexpected
 	}
+}
+
+func isBranchNotFound(err error) bool {
+	_, ok := errors.AsType[*BranchNotFoundError](err)
+
+	return ok
 }
 
 func isRepositoryFailure(err error) bool {

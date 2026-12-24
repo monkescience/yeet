@@ -66,6 +66,7 @@ func reportReleaseError(ctx context.Context, failure *release.Failure) {
 func releaseDiagnostic(failure *release.Failure) diagnostic {
 	d := releaseCategoryDiagnostic(failure.Kind(), failure.MergeReason())
 	d.attrs = appendNonempty(d.attrs, slog.String("phase", failure.Phase()))
+	described := false
 
 	for _, describe := range []func(*diagnostic, *release.Failure) bool{
 		describeConfiguration,
@@ -77,10 +78,16 @@ func releaseDiagnostic(failure *release.Failure) diagnostic {
 		describeProviderRequest,
 		describeReleaseTarget,
 		describeReleaseContent,
+		describePublication,
 	} {
 		if describe(&d, failure) {
 			d.rawCause = false
+			described = true
 		}
+	}
+
+	if failure.Kind() == release.FailureUnexpected {
+		describeUnexpected(&d, failure, described)
 	}
 
 	d.verboseAttrs = append(
@@ -89,6 +96,18 @@ func releaseDiagnostic(failure *release.Failure) diagnostic {
 	)
 
 	return d
+}
+
+func describeUnexpected(d *diagnostic, failure *release.Failure, described bool) {
+	if !described || d.generic {
+		d.attrs = appendNonempty(d.attrs, slog.String("operation", failure.Operation()))
+	}
+
+	if d.generic && d.hint != "" {
+		d.hint += ", or " + hintRerunVerbose
+	}
+
+	d.describeUnknown(failure)
 }
 
 func describeHistoryMetadata(d *diagnostic, failure *release.Failure) bool {
@@ -364,7 +383,7 @@ func describeLabel(d *diagnostic, failure *release.Failure) {
 func describeProviderRequest(d *diagnostic, failure *release.Failure) bool {
 	status := provider.ErrorStatus(failure)
 	if status == 0 {
-		return false
+		return describeProviderUnreachable(d, failure)
 	}
 
 	details := provider.ErrorRequestDetails(failure)
@@ -379,10 +398,36 @@ func describeProviderRequest(d *diagnostic, failure *release.Failure) bool {
 	}
 
 	if failure.Kind() == release.FailureUnexpected {
-		d.message = "provider request failed"
+		describeProviderStatus(d, status, details.RateLimit)
 	}
 
 	return true
+}
+
+func describeProviderUnreachable(d *diagnostic, failure *release.Failure) bool {
+	request, ok := errors.AsType[*provider.RequestError](failure)
+	if !ok || failure.Kind() != release.FailureUnexpected || errors.Is(failure, context.Canceled) {
+		return false
+	}
+
+	d.message = "provider could not be reached"
+	d.attrs = appendNonempty(d.attrs, logattr.Provider(request.Details.Provider),
+		slog.String("method", request.Details.Method), slog.String("path", request.Details.Path))
+	d.hint = "check network access and provider availability before retrying"
+
+	return true
+}
+
+func describeProviderStatus(d *diagnostic, status int, rateLimit bool) {
+	switch {
+	case rateLimit || status == http.StatusTooManyRequests:
+		d.message = "provider rate limit exceeded"
+	case status >= http.StatusInternalServerError && status != http.StatusNotImplemented:
+		d.message = "provider is unavailable"
+	default:
+		d.message = "provider request failed"
+		d.generic = true
+	}
 }
 
 func providerStatusHint(status int, rateLimit bool) string {
@@ -404,12 +449,21 @@ func providerStatusHint(status int, rateLimit bool) string {
 			return "check provider availability and inspect remote state before retrying"
 		}
 
-		return "inspect the failed request with --verbose"
+		return ""
 	}
 }
 
 func describeReleaseTarget(d *diagnostic, failure *release.Failure) bool {
 	described := false
+
+	if missing, ok := errors.AsType[*release.BranchNotFoundError](failure); ok {
+		d.message = "configured branch was not found"
+		d.attrs = append(d.attrs, slog.String("branch", missing.Branch), slog.String("config_key", missing.ConfigKey))
+		d.hint = "create the branch or point the config key to an existing one, " +
+			"and check that the token can access the repository"
+
+		described = true
+	}
 
 	if selection, ok := errors.AsType[*release.SelectionError](failure); ok {
 		if selection.Target != "" {
@@ -481,6 +535,8 @@ func describePendingRelease(d *diagnostic, failure *release.Failure) bool {
 		d.message = "pending release pull request is incompatible"
 		d.explain(pending.Problem)
 	}
+
+	describeManifestMismatch(d, pending.Mismatch)
 
 	if pending.Hint != "" {
 		d.hint = pending.Hint
@@ -573,6 +629,52 @@ func describeReleaseContent(d *diagnostic, failure *release.Failure) bool {
 	d.message = "release pull request has an invalid manifest"
 	d.attrs = appendNonempty(d.attrs, logattr.PullRequest(manifest.Reference))
 	d.hint = "restore the release manifest in the pull request body"
+
+	if manifest.Mismatch != nil {
+		d.message = "release pull request manifest does not match this run"
+		d.hint = "restore the configuration the release was planned with, or close or relabel the pull request"
+	}
+
+	describeManifestMismatch(d, manifest.Mismatch)
+
+	return true
+}
+
+func describeManifestMismatch(d *diagnostic, mismatch *release.ManifestMismatch) {
+	if mismatch == nil {
+		return
+	}
+
+	d.attrs = append(d.attrs, slog.String("field", mismatch.Field),
+		slog.String("expected", mismatch.Expected), slog.String("actual", mismatch.Actual))
+}
+
+func describePublication(d *diagnostic, failure *release.Failure) bool {
+	if entry, ok := errors.AsType[*release.ChangelogEntryError](failure); ok {
+		d.message = "changelog entry is missing"
+		d.explain(entry.Problem)
+		d.attrs = append(d.attrs, slog.String("tag", entry.Tag), logattr.FilePath(entry.Path))
+		d.hint = "restore the level-two heading and notes for the tag in the file on the release base branch, then rerun"
+
+		return true
+	}
+
+	mismatch, ok := errors.AsType[*forge.ReleaseTagMismatchError](failure)
+	if !ok {
+		return false
+	}
+
+	d.generic = false
+	d.message = "release tag exists on another commit"
+	d.hint = "delete the tag and its release if they are wrong, then rerun"
+
+	if mismatch.CommitSHA == "" {
+		d.message = "release exists but its tag does not resolve to a commit"
+		d.hint = "restore the tag on the expected commit or delete the release, then rerun"
+	}
+
+	d.attrs = appendNonempty(d.attrs, slog.String("tag", mismatch.Tag),
+		slog.String("commit", mismatch.CommitSHA), slog.String("expected_commit", mismatch.ExpectedCommitSHA))
 
 	return true
 }

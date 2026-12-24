@@ -159,7 +159,7 @@ func (r *releaser) releaseTargets(ctx context.Context, dryRun bool, selection re
 
 	configuredUnits, err := configuredReleaseUnits(r.core)
 	if err != nil {
-		return nil, err
+		return nil, operationFailed("resolve release units", err)
 	}
 
 	finalization, err := r.lifecycle.finalize(ctx, configuredUnits)
@@ -168,17 +168,17 @@ func (r *releaser) releaseTargets(ctx context.Context, dryRun bool, selection re
 	}
 
 	if err != nil {
-		return r.resultForFinalizationError(finalization), err
+		return r.resultForFinalizationError(finalization), operationFailed("finalize merged release", err)
 	}
 
 	plans, err := analyze(ctx, r.core, r.source, selection, publishedTagRefs(finalization.releases))
 	if err != nil {
-		return r.resultForFinalizationError(finalization), err
+		return r.resultForFinalizationError(finalization), operationFailed("analyze release history", err)
 	}
 
 	units, err := planReleaseUnits(r.core, plans)
 	if err != nil {
-		return nil, err
+		return nil, operationFailed("plan release units", err)
 	}
 
 	applied, err := r.lifecycle.apply(ctx, units)
@@ -200,27 +200,27 @@ func (r *releaser) releaseDryRun(
 ) (*Result, error) {
 	configuredUnits, err := configuredReleaseUnits(r.core)
 	if err != nil {
-		return nil, err
+		return nil, operationFailed("resolve release units", err)
 	}
 
 	pendingTags, err := r.lifecycle.pendingFinalizationTags(ctx, configuredUnits)
 	if err != nil {
-		return nil, err
+		return nil, operationFailed("inspect merged release", err)
 	}
 
 	plans, err := analyze(ctx, r.core, r.source, selection, pendingTags)
 	if err != nil {
-		return nil, err
+		return nil, operationFailed("analyze release history", err)
 	}
 
 	units, err := planReleaseUnits(r.core, plans)
 	if err != nil {
-		return nil, err
+		return nil, operationFailed("plan release units", err)
 	}
 
 	preview, err := r.lifecycle.preview(ctx, units)
 	if err != nil {
-		return nil, err
+		return nil, operationFailed("render release", err)
 	}
 
 	result := r.resultForBatches(plans, preview, releaseUnitBatchOutcome{})

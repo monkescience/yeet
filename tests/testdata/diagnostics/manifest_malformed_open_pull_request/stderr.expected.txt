@@ -1,0 +1,1 @@
+ERROR release pull request has an invalid manifest pull_request="pull request #42" hint="restore the release manifest in the pull request body"

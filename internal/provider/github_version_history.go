@@ -93,7 +93,7 @@ func (g *GitHub) resolveCommitSHA(ctx context.Context, ref string) (string, erro
 		nil,
 	)
 	if err != nil {
-		if isGitHubNotFound(err) {
+		if isGitHubNotFound(err) || isGitHubUnknownRef(err) {
 			return "", fmt.Errorf("%w: ref %q", forge.ErrRefNotFound, ref)
 		}
 

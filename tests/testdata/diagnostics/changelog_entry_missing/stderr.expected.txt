@@ -1,0 +1,1 @@
+ERROR changelog entry is missing tag=v1.1.0 file_path=CHANGELOG.md hint="restore the level-two heading and notes for the tag in the file on the release base branch, then rerun"

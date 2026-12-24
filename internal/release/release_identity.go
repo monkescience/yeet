@@ -4,8 +4,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/monkescience/yeet/internal/commit"
@@ -19,6 +21,12 @@ import (
 const (
 	releaseManifestMarkerPrefix = "<!-- yeet-release-manifest"
 	releaseManifestMarkerSuffix = "-->"
+)
+
+const (
+	manifestFieldBranch  = "branch"
+	manifestFieldUnit    = "unit"
+	manifestFieldTargets = "targets"
 )
 
 type releaseManifest struct {
@@ -100,10 +108,7 @@ func releaseManifestFromPullRequest(pullRequest *forge.PullRequest) (releaseMani
 	}
 
 	if err != nil {
-		return releaseManifest{}, &ManifestError{
-			Reference: pullRequestReference(pullRequest),
-			cause:     err,
-		}
+		return releaseManifest{}, invalidManifestError(pullRequest, err)
 	}
 
 	return manifest, nil
@@ -202,7 +207,7 @@ func (c *releaseCore) validateReleaseManifest(
 	seenTargets := make(map[string]struct{}, len(manifest.Targets))
 
 	for index, entry := range manifest.Targets {
-		changelogFile, entryErr := c.validateReleaseManifestEntry(entry, seenTargets)
+		changelogFile, entryErr := c.validateReleaseManifestEntry(pullRequest, entry, seenTargets)
 		if entryErr != nil {
 			return releaseManifest{}, entryErr
 		}
@@ -216,7 +221,7 @@ func (c *releaseCore) validateReleaseManifest(
 	expectedUnit := unit
 	expectedUnit.Plans = c.configuredUnitPlans(expectedUnit.ID)
 
-	err = validateManifestUnitTargets(manifest.ConfiguredTargets, manifest.Targets, expectedUnit)
+	err = validateManifestUnitTargets(pullRequest, manifest.ConfiguredTargets, manifest.Targets, expectedUnit)
 	if err != nil {
 		return releaseManifest{}, err
 	}
@@ -233,58 +238,32 @@ func (c *releaseCore) validateReleaseManifestContext(
 		return fmt.Errorf("%w: missing pull request", errInvalidReleaseManifest)
 	}
 
-	if strings.TrimSpace(pullRequest.Branch) != expectedBranch {
-		return fmt.Errorf(
-			"%w: pull request branch %q does not match %q",
-			errInvalidReleaseManifest,
-			pullRequest.Branch,
-			expectedBranch,
-		)
-	}
-
 	manifestUnitID := strings.TrimSpace(manifest.Unit)
 	if manifestUnitID == "" {
 		manifestUnitID = combinedReleaseUnitID
 	}
 
-	if manifestUnitID != expectedUnitID {
-		return fmt.Errorf(
-			"%w: unit %q does not match %q",
-			errInvalidReleaseManifest,
-			manifestUnitID,
-			expectedUnitID,
-		)
-	}
-
-	if strings.TrimSpace(manifest.BaseBranch) != c.run.baseBranch {
-		return fmt.Errorf(
-			"%w: base branch %q does not match %q",
-			errInvalidReleaseManifest,
-			manifest.BaseBranch,
-			c.run.baseBranch,
-		)
-	}
-
-	if strings.TrimSpace(manifest.Channel) != c.run.channelName {
-		return fmt.Errorf(
-			"%w: channel %q does not match %q",
-			errInvalidReleaseManifest,
-			manifest.Channel,
-			c.run.channelName,
-		)
-	}
-
-	if manifest.Prerelease != c.run.isPrerelease() {
-		return fmt.Errorf(
-			"%w: prerelease value does not match active release mode",
-			errInvalidReleaseManifest,
-		)
+	for _, field := range []struct {
+		name     string
+		expected string
+		actual   string
+	}{
+		{manifestFieldBranch, expectedBranch, strings.TrimSpace(pullRequest.Branch)},
+		{manifestFieldUnit, expectedUnitID, manifestUnitID},
+		{"base_branch", c.run.baseBranch, strings.TrimSpace(manifest.BaseBranch)},
+		{"channel", c.run.channelName, strings.TrimSpace(manifest.Channel)},
+		{"prerelease", strconv.FormatBool(c.run.isPrerelease()), strconv.FormatBool(manifest.Prerelease)},
+	} {
+		if field.actual != field.expected {
+			return manifestMismatchError(pullRequest, field.name, field.expected, field.actual)
+		}
 	}
 
 	return nil
 }
 
 func validateManifestUnitTargets(
+	pullRequest *forge.PullRequest,
 	configuredTargets []releaseManifestTarget,
 	entries []releaseManifestEntry,
 	unit releaseUnit,
@@ -303,75 +282,64 @@ func validateManifestUnitTargets(
 		configured[strings.TrimSpace(target.ID)] = strings.TrimSpace(target.Type)
 	}
 
-	if len(configured) != len(allowed) {
-		return fmt.Errorf(
-			"%w: configured targets do not match unit %q",
-			errInvalidReleaseManifest,
-			unit.ID,
-		)
-	}
-
-	for targetID, targetType := range allowed {
-		if configured[targetID] != targetType {
-			return fmt.Errorf(
-				"%w: configured target %q does not match unit %q",
-				errInvalidReleaseManifest,
-				targetID,
-				unit.ID,
-			)
-		}
+	if !maps.Equal(configured, allowed) {
+		return manifestMismatchError(
+			pullRequest, "configured_targets", describeManifestTargets(allowed), describeManifestTargets(configured))
 	}
 
 	for _, entry := range entries {
-		if _, exists := allowed[strings.TrimSpace(entry.ID)]; !exists {
-			return fmt.Errorf(
-				"%w: target %q does not belong to unit %q",
-				errInvalidReleaseManifest,
-				entry.ID,
-				unit.ID,
-			)
+		targetID := strings.TrimSpace(entry.ID)
+		if _, exists := allowed[targetID]; !exists {
+			return manifestMismatchError(
+				pullRequest, manifestFieldTargets, strings.Join(slices.Sorted(maps.Keys(allowed)), ", "), targetID)
 		}
 	}
 
 	return nil
 }
 
+func describeManifestTargets(types map[string]string) string {
+	targets := make([]string, 0, len(types))
+	for _, targetID := range slices.Sorted(maps.Keys(types)) {
+		targets = append(targets, targetID+" ("+types[targetID]+")")
+	}
+
+	return strings.Join(targets, ", ")
+}
+
 func (c *releaseCore) validateReleaseManifestEntry(
+	pullRequest *forge.PullRequest,
 	entry releaseManifestEntry,
 	seenTargets map[string]struct{},
 ) (string, error) {
 	targetID := strings.TrimSpace(entry.ID)
 	if _, exists := seenTargets[targetID]; exists {
-		return "", fmt.Errorf("%w: duplicate target %q", errInvalidReleaseManifest, targetID)
+		return "", invalidManifestError(pullRequest,
+			fmt.Errorf("%w: duplicate target %q", errInvalidReleaseManifest, targetID))
 	}
 
 	target, exists := c.targets[targetID]
 	if !exists {
-		return "", fmt.Errorf("%w: unknown target %q", errInvalidReleaseManifest, targetID)
+		return "", manifestMismatchError(
+			pullRequest, manifestFieldTargets, strings.Join(slices.Sorted(maps.Keys(c.targets)), ", "), targetID)
 	}
 
 	seenTargets[targetID] = struct{}{}
+	field := manifestFieldTargets + "." + targetID
 
-	if strings.TrimSpace(entry.Type) != string(target.Type) {
-		return "", fmt.Errorf("%w: target %q type does not match configuration", errInvalidReleaseManifest, targetID)
+	if targetType := strings.TrimSpace(entry.Type); targetType != string(target.Type) {
+		return "", manifestMismatchError(pullRequest, field+".type", string(target.Type), targetType)
 	}
 
 	manifestChangelogFile, err := config.NormalizeRepoFilePath(entry.ChangelogFile)
 	if err != nil || manifestChangelogFile != target.Changelog.File {
-		return "", fmt.Errorf(
-			"%w: target %q changelog file does not match configuration",
-			errInvalidReleaseManifest,
-			targetID,
-		)
-	}
-
-	if !strings.HasPrefix(entry.Tag, target.TagPrefix) {
-		return "", fmt.Errorf("%w: target %q tag has an invalid prefix", errInvalidReleaseManifest, targetID)
+		return "", manifestMismatchError(
+			pullRequest, field+".changelog_file", target.Changelog.File, entry.ChangelogFile)
 	}
 
 	_, err = c.strategies[target.ID].Current(entry.Tag)
-	if err != nil {
-		return "", fmt.Errorf("%w: target %q tag is invalid: %v", errInvalidReleaseManifest, targetID, err)
+	if err != nil || !strings.HasPrefix(entry.Tag, target.TagPrefix) {
+		return "", manifestMismatchError(pullRequest, field+".tag", target.TagPrefix+"<version>", entry.Tag)
 	}
 
 	return manifestChangelogFile, nil

@@ -1,0 +1,1 @@
+ERROR provider is unavailable status=503 provider=azuredevops method=GET path=/contoso/platform/_apis/git/repositories/yeet/refs request_id=request-123 hint="check provider availability and inspect remote state before retrying"

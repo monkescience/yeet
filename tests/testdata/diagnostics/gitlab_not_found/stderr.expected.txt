@@ -1,1 +1,1 @@
-ERROR provider request failed status=404 provider=gitlab hint="check the repository and resource exist and the token can access them"
+ERROR provider request failed status=404 provider=gitlab operation="list tags" hint="check the repository and resource exist and the token can access them, or rerun with --verbose for details"

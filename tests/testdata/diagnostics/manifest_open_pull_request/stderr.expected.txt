@@ -1,0 +1,1 @@
+ERROR pending release pull request is incompatible: release manifest does not match the current configuration pending="pull request #42" urls=https://example.test/pulls/42 branch=yeet/release-main field=unit expected=combined actual=target:api hint="merge it under the old configuration, or close or relabel it"

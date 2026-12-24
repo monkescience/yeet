@@ -86,6 +86,17 @@ func isGitHubNotFound(err error) bool {
 	return errorResponse.Response.StatusCode == http.StatusNotFound
 }
 
+// GitHub answers 422 instead of 404 when the commit lookup gets a ref that does not exist.
+func isGitHubUnknownRef(err error) bool {
+	failure, ok := errors.AsType[*github.ErrorResponse](err)
+	if !ok || failure.Response == nil {
+		return false
+	}
+
+	return failure.Response.StatusCode == http.StatusUnprocessableEntity &&
+		strings.HasPrefix(failure.Message, "No commit found for SHA")
+}
+
 func gitHubNextPage(resp *github.Response) int {
 	if resp == nil {
 		return 0

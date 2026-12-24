@@ -153,6 +153,14 @@ func selectRunChannel(run *releaseRun, name string, channel config.ReleaseChanne
 	return nil
 }
 
+func (r releaseRun) branchConfigKey() string {
+	if r.channelName == "" {
+		return "branch"
+	}
+
+	return "release.channels." + r.channelName + ".branch"
+}
+
 func (r releaseRun) isPrerelease() bool {
 	return r.prerelease != ""
 }

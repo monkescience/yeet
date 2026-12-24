@@ -260,6 +260,7 @@ func newGitLabProvider(
 		gitlab.WithHTTPClient(httpClient.HTTPClient),
 		gitlab.WithRequestLogHook(httpClient.RequestLogHook),
 		gitlab.WithCustomRetry(httpClient.CheckRetry),
+		gitlab.WithErrorHandler(httpClient.ErrorHandler),
 		gitlab.WithCustomRetryMax(httpClient.RetryMax),
 		gitlab.WithCustomRetryWaitMinMax(httpClient.RetryWaitMin, httpClient.RetryWaitMax),
 	}

@@ -1,0 +1,1 @@
+ERROR provider rate limit exceeded status=403 provider=github method=POST path=/api/graphql hint="wait for the provider rate limit to reset before retrying"
