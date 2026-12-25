@@ -12,12 +12,13 @@ import (
 )
 
 type releaseAnalyzer struct {
-	core            *releaseCore
-	history         versionHistoryProvider
-	bumpMapping     commit.BumpMapping
-	parseCache      map[string][]parsedCommit
-	parsedForTarget map[targetCommit]struct{}
-	overrideTypes   map[string]struct{}
+	core             *releaseCore
+	history          versionHistoryProvider
+	bumpMapping      commit.BumpMapping
+	parseCache       map[string][]parsedCommit
+	parsedForTarget  map[targetCommit]struct{}
+	overrideTypes    map[string]struct{}
+	releaseAsTargets map[string]struct{}
 }
 
 type targetCommit struct {
@@ -27,12 +28,13 @@ type targetCommit struct {
 
 func newReleaseAnalyzer(core *releaseCore, history versionHistoryProvider) *releaseAnalyzer {
 	return &releaseAnalyzer{
-		core:            core,
-		history:         history,
-		bumpMapping:     core.cfg.BumpTypes.ToBumpMapping(),
-		parseCache:      make(map[string][]parsedCommit),
-		parsedForTarget: make(map[targetCommit]struct{}),
-		overrideTypes:   knownCommitTypes(core.cfg),
+		core:             core,
+		history:          history,
+		bumpMapping:      core.cfg.BumpTypes.ToBumpMapping(),
+		parseCache:       make(map[string][]parsedCommit),
+		parsedForTarget:  make(map[targetCommit]struct{}),
+		overrideTypes:    knownCommitTypes(core.cfg),
+		releaseAsTargets: make(map[string]struct{}),
 	}
 }
 
@@ -64,6 +66,11 @@ func analyze(
 	plans = append(plans, orderedPlans(filterPlansByID(pathPlans, selection.pathTargetIDsToEmit))...)
 	plans = append(plans, orderedPlans(derivedPlans)...)
 
+	err = a.rejectTagCollisions(scan, plans)
+	if err != nil {
+		return nil, err
+	}
+
 	return plans, nil
 }
 
@@ -72,15 +79,17 @@ func (a *releaseAnalyzer) scanHistory(
 	selection releaseSelection,
 	extraTags []forge.TagRef,
 ) (*historyScan, error) {
-	tags, err := a.history.ListTags(ctx)
+	remoteTags, err := a.history.ListTags(ctx)
 	if err != nil {
 		return nil, operationFailed("list tags", fmt.Errorf("list tags: %w", err))
 	}
 
 	targets := a.sharedHistoryTargets(selection)
+	tags, tagCommits := indexTagRefs(slices.Concat(remoteTags, extraTags))
 
 	scan := &historyScan{
-		tags:         withExtraTags(tags, extraTags),
+		tags:         tags,
+		tagCommits:   tagCommits,
 		extraTags:    extraTags,
 		includePaths: needsPathFiltering(targets),
 		reachable:    make(map[string]bool),
@@ -95,33 +104,25 @@ func (a *releaseAnalyzer) scanHistory(
 	return scan, nil
 }
 
-func withExtraTags(tags []string, extraTags []forge.TagRef) []string {
-	if len(extraTags) == 0 {
-		return tags
-	}
+func indexTagRefs(refs []forge.TagRef) ([]string, map[string]string) {
+	tags := make([]string, 0, len(refs))
+	commits := make(map[string]string, len(refs))
 
-	merged := slices.Clone(tags)
-	known := make(map[string]struct{}, len(merged))
-
-	for _, tag := range merged {
-		known[tag] = struct{}{}
-	}
-
-	for _, extraTag := range extraTags {
-		name := strings.TrimSpace(extraTag.Name)
+	for _, ref := range refs {
+		name := strings.TrimSpace(ref.Name)
 		if name == "" {
 			continue
 		}
 
-		if _, exists := known[name]; exists {
+		if _, exists := commits[name]; exists {
 			continue
 		}
 
-		known[name] = struct{}{}
-		merged = append(merged, name)
+		tags = append(tags, name)
+		commits[name] = strings.TrimSpace(ref.CommitSHA)
 	}
 
-	return merged
+	return tags, commits
 }
 
 func publishedTagRefs(releases []FinalizedRelease) []forge.TagRef {

@@ -321,9 +321,9 @@ func writeTargets(b *strings.Builder, targets []TargetOptions) {
 		b.WriteString(target.Name)
 		b.WriteString(":\n    type: ")
 		b.WriteString(targetType)
-		b.WriteString("\n    path: ")
-		b.WriteString(target.Path)
-		b.WriteString("\n    tag_prefix: ")
+		b.WriteString("\n")
+		writeScalar(b, "    path: ", target.Path)
+		b.WriteString("    tag_prefix: ")
 		b.WriteString(target.TagPrefix)
 		b.WriteString("\n")
 

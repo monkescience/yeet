@@ -1,0 +1,1 @@
+ERROR release history boundary is not reachable from branch ref=v0.0.1 commit=e00740fd308b414c245e90e6e3ce67ccc0301250 branch=main target=default hint="merge the tagged commit into the release branch, tag the branch with a newer version if a pushed Release-As footer requests this or an older one, or delete the tag and its release if they are wrong"

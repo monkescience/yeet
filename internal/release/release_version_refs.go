@@ -2,6 +2,7 @@ package release
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ func (a *releaseAnalyzer) currentVersionFromReleaseHistory(
 	}
 
 	if len(refs) > 0 {
-		return "", "", a.branchAncestryError(target, refs[0])
+		return "", "", a.branchAncestryError(scan, target, refs[0])
 	}
 
 	return "", "", nil
@@ -112,13 +113,52 @@ func (a *releaseAnalyzer) refReachableFromBranch(ctx context.Context, scan *hist
 	return reachable, nil
 }
 
-func (a *releaseAnalyzer) branchAncestryError(target config.ResolvedTarget, ref string) error {
+func (a *releaseAnalyzer) branchAncestryError(scan *historyScan, target config.ResolvedTarget, ref string) error {
 	return fmt.Errorf(
 		"previous release ref %q is not reachable from release branch %q for target %q. "+
 			"Verify the latest tag or release and branch ancestry: %w",
 		ref,
 		a.core.run.baseBranch,
 		target.ID,
-		&forge.CommitBoundaryNotFoundError{Ref: ref, Branch: a.core.run.baseBranch, Target: target.ID},
+		&forge.CommitBoundaryNotFoundError{
+			Ref:       ref,
+			CommitSHA: scan.tagCommits[ref],
+			Branch:    a.core.run.baseBranch,
+			Target:    target.ID,
+		},
 	)
+}
+
+func (a *releaseAnalyzer) rejectTagCollisions(scan *historyScan, plans []TargetPlan) error {
+	var collisions []error
+
+	for _, plan := range plans {
+		commitSHA, exists := scan.tagCommits[plan.NextTag]
+		if !exists {
+			continue
+		}
+
+		collisions = append(collisions, &TagCollisionError{
+			Target:    plan.ID,
+			Tag:       plan.NextTag,
+			CommitSHA: commitSHA,
+			Branch:    a.core.run.baseBranch,
+			Hint:      a.tagCollisionRemedy(plan.ID),
+		})
+	}
+
+	return errors.Join(collisions...)
+}
+
+func (a *releaseAnalyzer) tagCollisionRemedy(targetID string) string {
+	if _, requested := a.releaseAsTargets[targetID]; requested {
+		return "tag the release branch with a newer version, or delete the existing tag and its release if they are wrong"
+	}
+
+	if a.core.strategies[targetID].SupportsReleaseAs() && a.core.targets[targetID].Path != "" {
+		return "merge the tagged commit into the release branch, request another version with a Release-As footer, " +
+			"or delete the tag and its release if they are wrong"
+	}
+
+	return "merge the tagged commit into the release branch, or delete the tag and its release if they are wrong"
 }

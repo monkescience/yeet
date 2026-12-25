@@ -32,6 +32,18 @@ yeet finds releases by their labels and does not remember old label names.
 | Release pull request is no longer open | Rerun yeet to finalize a merged release PR/MR or replace a closed one |
 | Release pull request manifest does not match this run | The config changed after the PR/MR was planned. Restore the setting named in `field`, rerun yeet to publish, then change it again. To skip the release, close an open PR/MR, or replace the pending label with the tagged label on a merged one |
 
+## Planning
+
+| Problem | Fix |
+|---|---|
+| Next release tag already exists outside the release branch | Another branch, such as a hotfix branch, already uses the version. Merge the commit named in `commit` into the release branch with a merge commit, or pick another version with a [`Release-As` footer](commits.md#force-a-version) if the target supports it. If a pushed `Release-As` footer requested this version, [tag the release branch by hand](#tag-the-release-branch-by-hand) instead. Delete the tag and its release only if they are wrong. Then rerun |
+| Release history boundary is not reachable from branch | Every release tag of the target is outside the release branch. Merge the commit named in `commit` into the release branch with a merge commit. If a pushed `Release-As` footer requests this or an older version, [tag the release branch by hand](#tag-the-release-branch-by-hand) instead. Delete the tag and its release only if they are wrong. Then rerun |
+
+### Tag the release branch by hand
+
+A pushed `Release-As` footer stays in effect until a tag covers its commit. Tag that commit or a later one on the release branch with a version newer than the existing tag.
+yeet continues from the new tag and leaves the commits up to it out of later release notes, so write notes for them yourself.
+
 ## Publishing
 
 | Problem | Fix |

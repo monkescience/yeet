@@ -163,6 +163,24 @@ func manifestMismatchError(pullRequest *forge.PullRequest, field, expected, actu
 	}
 }
 
+type TagCollisionError struct {
+	Target    string
+	Tag       string
+	CommitSHA string
+	Branch    string
+	Hint      string
+}
+
+func (e *TagCollisionError) Error() string {
+	return fmt.Sprintf(
+		"next tag %q of target %q already exists on commit %q outside release branch %q",
+		e.Tag,
+		e.Target,
+		e.CommitSHA,
+		e.Branch,
+	)
+}
+
 type ChangelogEntryError struct {
 	Tag     string
 	Path    string

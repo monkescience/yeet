@@ -177,9 +177,10 @@ func (e *ReleaseTagMismatchError) Unwrap() []error {
 }
 
 type CommitBoundaryNotFoundError struct {
-	Ref    string
-	Branch string
-	Target string
+	Ref       string
+	CommitSHA string
+	Branch    string
+	Target    string
 }
 
 func (e *CommitBoundaryNotFoundError) Error() string {

@@ -8,7 +8,7 @@ import (
 )
 
 type versionHistoryProvider interface {
-	ListTags(ctx context.Context) ([]string, error)
+	ListTags(ctx context.Context) ([]forge.TagRef, error)
 	GetCommitsSinceRefs(
 		ctx context.Context,
 		refs []string,

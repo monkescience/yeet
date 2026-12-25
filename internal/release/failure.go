@@ -179,7 +179,8 @@ func isSemanticFailure(err error) bool {
 		*PendingReleaseError,
 		*forge.ReleaseTagMismatchError,
 		*version.ReleaseAsError,
-		*ManifestError:
+		*ManifestError,
+		*TagCollisionError:
 		return true
 	default:
 		return false

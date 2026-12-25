@@ -490,12 +490,11 @@ func describeReleaseTarget(d *diagnostic, failure *release.Failure) bool {
 		described = true
 	}
 
-	if boundary, ok := errors.AsType[*forge.CommitBoundaryNotFoundError](failure); ok {
-		d.message = "release history boundary is not reachable from branch"
-		d.attrs = appendNonempty(d.attrs, slog.String("ref", boundary.Ref),
-			slog.String("branch", boundary.Branch), slog.String("target", boundary.Target))
-		d.hint = "check the release tag and branch ancestry"
+	if describeTagCollision(d, failure) {
+		described = true
+	}
 
+	if describeHistoryBoundary(d, failure) {
 		described = true
 	}
 
@@ -507,6 +506,36 @@ func describeReleaseTarget(d *diagnostic, failure *release.Failure) bool {
 	d.message = "could not update version file"
 	d.attrs = appendNonempty(d.attrs, slog.String("target", file.Target), logattr.FilePath(file.Path))
 	describeVersionFileProblem(d, failure)
+
+	return true
+}
+
+func describeTagCollision(d *diagnostic, failure *release.Failure) bool {
+	collision, ok := errors.AsType[*release.TagCollisionError](failure)
+	if !ok {
+		return false
+	}
+
+	d.message = "next release tag already exists outside the release branch"
+	d.attrs = appendNonempty(d.attrs, slog.String("target", collision.Target), slog.String("tag", collision.Tag),
+		slog.String("commit", collision.CommitSHA), slog.String("branch", collision.Branch))
+	d.hint = collision.Hint
+
+	return true
+}
+
+func describeHistoryBoundary(d *diagnostic, failure *release.Failure) bool {
+	boundary, ok := errors.AsType[*forge.CommitBoundaryNotFoundError](failure)
+	if !ok {
+		return false
+	}
+
+	d.message = "release history boundary is not reachable from branch"
+	d.attrs = appendNonempty(d.attrs, slog.String("ref", boundary.Ref), slog.String("commit", boundary.CommitSHA),
+		slog.String("branch", boundary.Branch), slog.String("target", boundary.Target))
+	d.hint = "merge the tagged commit into the release branch, " +
+		"tag the branch with a newer version if a pushed Release-As footer requests this or an older one, " +
+		"or delete the tag and its release if they are wrong"
 
 	return true
 }

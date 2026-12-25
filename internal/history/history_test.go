@@ -1000,7 +1000,7 @@ func TestSourceDelegation(t *testing.T) {
 
 	// then: the provider answers once
 	testastic.NoError(t, err)
-	testastic.SliceEqual(t, []string{"v3.0.0", "v2.0.0"}, tags)
+	testastic.SliceEqual(t, remote.tagRefs, tags)
 	testastic.Equal(t, 1, remote.tagRefCalls)
 }
 

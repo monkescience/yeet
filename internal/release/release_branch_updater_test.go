@@ -34,7 +34,7 @@ func (baseFileSource) BaseSHA() string {
 	return fakeprovider.ContentBaseSHA
 }
 
-func (baseFileSource) ListTags(context.Context) ([]string, error) {
+func (baseFileSource) ListTags(context.Context) ([]forge.TagRef, error) {
 	return nil, errUnexpectedHistoryScan
 }
 

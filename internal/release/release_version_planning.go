@@ -74,6 +74,10 @@ func (a *releaseAnalyzer) nextVersionPlan(
 		return "", commit.BumpNone, false, err
 	}
 
+	if releaseAsVersion != "" {
+		a.releaseAsTargets[target.ID] = struct{}{}
+	}
+
 	//nolint:wrapcheck // The scheme owns this wording and it reaches the user verbatim.
 	return strategy.NextRelease(
 		current,

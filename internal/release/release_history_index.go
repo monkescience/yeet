@@ -15,6 +15,7 @@ import (
 
 type historyScan struct {
 	tags         []string
+	tagCommits   map[string]string
 	extraTags    []forge.TagRef
 	includePaths bool
 	index        map[string]targetHistory

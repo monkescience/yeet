@@ -92,7 +92,7 @@ type Source struct {
 
 	local *localHistory
 
-	remoteTags       []string
+	remoteTags       []forge.TagRef
 	remoteTagCommits map[string]string
 }
 
@@ -120,7 +120,7 @@ func open(ctx context.Context, s *Source) (*Source, error) {
 	return s, nil
 }
 
-func (s *Source) ListTags(ctx context.Context) ([]string, error) {
+func (s *Source) ListTags(ctx context.Context) ([]forge.TagRef, error) {
 	tags, _, err := s.loadRemoteTags(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("remote tags: %w", err)
@@ -190,7 +190,7 @@ func (s *Source) GetCommitsSinceRefs(
 	return history, nil
 }
 
-func (s *Source) loadRemoteTags(ctx context.Context) ([]string, map[string]string, error) {
+func (s *Source) loadRemoteTags(ctx context.Context) ([]forge.TagRef, map[string]string, error) {
 	if s.remoteTagCommits != nil {
 		return slices.Clone(s.remoteTags), s.remoteTagCommits, nil
 	}
@@ -200,7 +200,7 @@ func (s *Source) loadRemoteTags(ctx context.Context) ([]string, map[string]strin
 		return nil, nil, fmt.Errorf("list remote tag refs: %w", err)
 	}
 
-	tags := make([]string, 0, len(refs))
+	tags := make([]forge.TagRef, 0, len(refs))
 	commits := make(map[string]string, len(refs))
 
 	for _, ref := range refs {
@@ -223,7 +223,7 @@ func (s *Source) loadRemoteTags(ctx context.Context) ([]string, map[string]strin
 		}
 
 		if _, exists := commits[name]; !exists {
-			tags = append(tags, name)
+			tags = append(tags, forge.TagRef{Name: name, CommitSHA: commitHash})
 		}
 
 		commits[name] = commitHash

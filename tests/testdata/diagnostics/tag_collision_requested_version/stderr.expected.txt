@@ -1,0 +1,1 @@
+ERROR next release tag already exists outside the release branch target=default tag=v1.1.0 commit=27b8a6d32284ae557c6caa84ca4e87c3652ab14e branch=main hint="tag the release branch with a newer version, or delete the existing tag and its release if they are wrong"

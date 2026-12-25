@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -274,10 +273,15 @@ type versionHistoryStub struct {
 	getCommitsSinceIncludePath []bool
 }
 
-func (s *versionHistoryStub) ListTags(context.Context) ([]string, error) {
+func (s *versionHistoryStub) ListTags(context.Context) ([]forge.TagRef, error) {
 	s.listTagsCalls++
 
-	return slices.Clone(s.tagList), nil
+	refs := make([]forge.TagRef, 0, len(s.tagList))
+	for _, tag := range s.tagList {
+		refs = append(refs, forge.TagRef{Name: tag})
+	}
+
+	return refs, nil
 }
 
 func (s *versionHistoryStub) GetCommitsSinceRefs(
