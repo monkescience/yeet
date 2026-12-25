@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.19.1](https://github.com/monkescience/yeet/compare/v0.19.0...v0.19.1) (2026-12-25)
+
+### Bug Fixes
+
+- **deps:** update module github.com/charmbracelet/x/ansi to v0.12.1 (#423) ([d02c04d](https://github.com/monkescience/yeet/commit/d02c04d843c28d187e2947147cf14ea38e4dceb8))
+
 ## [v0.19.0](https://github.com/monkescience/yeet/compare/v0.18.7...v0.19.0) (2026-12-25)
 
 ### ⚠ BREAKING CHANGES
