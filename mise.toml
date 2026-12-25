@@ -2,4 +2,4 @@
 go = "1.27.5"
 golangci-lint = "2.16.0"
 goreleaser = "2.20.6"
-ko = "0.19.1"
+ko = "0.19.2"
