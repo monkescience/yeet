@@ -1,5 +1,36 @@
 # Changelog
 
+## [v0.19.0](https://github.com/monkescience/yeet/compare/v0.18.7...v0.19.0) (2026-12-25)
+
+### ⚠ BREAKING CHANGES
+
+- **version:** default calver to valid semver versions ([b1640c8](https://github.com/monkescience/yeet/commit/b1640c8eadb538e0c68674a7deb0547399b062f1))
+  > The default `calver.format` is now `YYYY.M.MICRO` instead of `YYYY.0M.MICRO`.
+  > New versions have no leading zero, such as `2026.9.4`, so tools that require semver accept them.
+  >
+  > You are affected if you use calver without setting `calver.format`.
+  > Existing zero-padded tags such as `2026.09.3` are still read, so the release history continues.
+  > To keep zero-padded versions, set the format explicitly in `.yeet.yaml`:
+  >
+  > ```yaml
+  > calver:
+  >   format: YYYY.0M.MICRO
+  > ```
+  >
+  > The deprecated format tokens `MM`, `WW`, and `DD` are now rejected.
+  > Replace them with `M`, `W`, and `D`, which produce the same versions.
+
+### Features
+
+- **diagnostics:** explain states that block a release ([039b718](https://github.com/monkescience/yeet/commit/039b718470f425ed0305823fa74f479def070b95))
+- **version:** default calver to valid semver versions ([b1640c8](https://github.com/monkescience/yeet/commit/b1640c8eadb538e0c68674a7deb0547399b062f1))
+
+### Bug Fixes
+
+- **release:** fail when the next tag exists outside the release branch ([2acfa11](https://github.com/monkescience/yeet/commit/2acfa11b0b17ca2dbe97d7dc1ef1e3e690c1fa91))
+- **release:** refuse to auto-merge commits yeet did not push ([ea94477](https://github.com/monkescience/yeet/commit/ea94477ea759dc74985f4b0439770d3545eae4c9))
+- **release:** keep pushes that land during a release run ([4edff65](https://github.com/monkescience/yeet/commit/4edff65c8c763eb6d3ac96e12a03baae69844561))
+
 ## [v0.18.7](https://github.com/monkescience/yeet/compare/v0.18.6...v0.18.7) (2026-12-18)
 
 ### Bug Fixes
