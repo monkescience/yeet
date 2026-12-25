@@ -116,10 +116,12 @@ func (a *AzureDevOps) resolveReviewers(ctx context.Context, names []string) ([]g
 
 	a.logger.DebugContext(ctx, "resolving reviewers", slog.Int("reviewer_count", len(names)))
 
-	identityClient, err := identity.NewClient(ctx, a.conn)
+	serviceClient, err := newAzureDevOpsServiceClient(ctx, a.conn, a.httpClient, identity.ResourceAreaId)
 	if err != nil {
 		return nil, fmt.Errorf("create identity client: %w", err)
 	}
+
+	identityClient := &identity.ClientImpl{Client: *serviceClient}
 
 	reviewers := make([]git.IdentityRefWithVote, 0, len(names))
 

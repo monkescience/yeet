@@ -57,6 +57,8 @@ yeet continues from the new tag and leaves the commits up to it out of later rel
 |---|---|
 | Configured branch was not found | Create the branch on the provider or correct the setting named in `config_key`. If the branch exists, check that the token can access the repository |
 | Provider is unavailable or could not be reached | Check the provider status page and network access, then rerun |
+| Provider redirected to another origin | Set the provider URL variable to the final HTTPS API URL, see [Self-hosted providers](authentication.md#self-hosted-providers) |
+| Provider returned a service location that is not HTTPS | Configure the Azure DevOps server to advertise HTTPS URLs |
 | Provider rate limit exceeded | Wait for the limit to reset, then rerun |
 | Any other error | The error names the failed `operation`. Rerun with `--verbose` for request details |
 

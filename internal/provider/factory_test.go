@@ -253,10 +253,6 @@ func TestCreateConfiguredProviderAppliesRequestTimeoutPerAttempt(t *testing.T) {
 		testastic.Equal(t, http.StatusOK, response.StatusCode)
 		testastic.NoError(t, response.Body.Close())
 		testastic.Equal(t, int32(2), attempts.Load())
-
-		// then: the non-retrying SDK connection keeps the configured timeout
-		expectedTimeout := network.RequestTimeout
-		testastic.DeepEqual(t, &expectedTimeout, azureProvider.conn.Timeout)
 	})
 }
 

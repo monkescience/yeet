@@ -383,7 +383,7 @@ func describeLabel(d *diagnostic, failure *release.Failure) {
 func describeProviderRequest(d *diagnostic, failure *release.Failure) bool {
 	status := provider.ErrorStatus(failure)
 	if status == 0 {
-		return describeProviderUnreachable(d, failure)
+		return describeRefusedEndpoint(d, failure) || describeProviderUnreachable(d, failure)
 	}
 
 	details := provider.ErrorRequestDetails(failure)
@@ -400,6 +400,26 @@ func describeProviderRequest(d *diagnostic, failure *release.Failure) bool {
 	if failure.Kind() == release.FailureUnexpected {
 		describeProviderStatus(d, status, details.RateLimit)
 	}
+
+	describeRefusedEndpoint(d, failure)
+
+	return true
+}
+
+func describeRefusedEndpoint(d *diagnostic, err error) bool {
+	refused, ok := errors.AsType[*provider.RefusedEndpointError](err)
+	if !ok {
+		return false
+	}
+
+	if provider.ErrorStatus(err) == 0 {
+		d.attrs = append(d.attrs, logattr.Provider(refused.Provider))
+	}
+
+	d.generic = false
+	d.message = refused.Problem
+	d.attrs = appendNonempty(d.attrs, slog.String("endpoint", refused.Endpoint))
+	d.hint = refused.Hint
 
 	return true
 }

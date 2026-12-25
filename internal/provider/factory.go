@@ -319,10 +319,6 @@ func newAzureDevOpsProvider(
 		configuredMergePollingOptions(settings)...,
 	)
 
-	if timeout := httpClient.HTTPClient.Timeout; timeout > 0 {
-		provider.conn.Timeout = &timeout
-	}
-
 	provider.baseURL = spec.webBaseURL(repository.WebURL, repository.Host)
 	provider.releaseBranch = settings.releaseBranch
 

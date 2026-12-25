@@ -54,6 +54,7 @@ func newTracedRetryableClientWithConfig(
 	client.ErrorHandler = requestErrorHandler(forge)
 	client.Logger = nil
 	client.HTTPClient.Timeout = network.RequestTimeout
+	client.HTTPClient.CheckRedirect = refuseUnsafeRedirects(forge)
 
 	trace := httptrace.New(forge)
 	client.RequestLogHook = trace.RequestHook
@@ -65,6 +66,11 @@ func newTracedRetryableClientWithConfig(
 func methodAwareRetryPolicy(ctx context.Context, response *http.Response, err error) (bool, error) {
 	if ctx.Err() != nil {
 		return false, fmt.Errorf("retry request: %w", ctx.Err())
+	}
+
+	// net/http returns a response together with an error only when CheckRedirect rejects a redirect.
+	if err != nil && response != nil {
+		return false, nil
 	}
 
 	method := requestMethod(response, err)

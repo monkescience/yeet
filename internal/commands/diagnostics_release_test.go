@@ -2,10 +2,12 @@ package commands //nolint:testpackage // exercises internal diagnostic rendering
 
 import (
 	"fmt"
+	"log/slog"
 	"testing"
 
 	"github.com/monkescience/testastic"
 	"github.com/monkescience/yeet/internal/forge"
+	"github.com/monkescience/yeet/internal/provider"
 	"github.com/monkescience/yeet/internal/release"
 	"github.com/monkescience/yeet/internal/versionfile"
 )
@@ -70,4 +72,29 @@ func TestReleaseStateDiagnosticOverridesNotOpenPR(t *testing.T) {
 	testastic.True(t, described)
 	testastic.Equal(t, "release pull request is no longer open", diagnostic.message)
 	testastic.Equal(t, "rerun release to finalize a merged pull request or replace a closed one", diagnostic.hint)
+}
+
+func TestRefusedServiceLocationDiagnosticNamesProviderAndRemedy(t *testing.T) {
+	t.Parallel()
+
+	// given: a release failure caused by a service location refused before any request was sent to it
+	diagnostic := releaseCategoryDiagnostic(release.FailureUnexpected, "")
+	cause := fmt.Errorf("initialize azure devops git client: %w", &provider.RefusedEndpointError{
+		Provider: "azuredevops",
+		Endpoint: "http://devops.example",
+		Problem:  "provider returned a service location that is not https",
+		Hint:     "configure the azure devops server to advertise https urls",
+	})
+
+	// when: describing the refused endpoint
+	described := describeRefusedEndpoint(&diagnostic, cause)
+
+	// then: the diagnostic carries the problem, provider, endpoint, and remedy
+	testastic.True(t, described)
+	testastic.Equal(t, "provider returned a service location that is not https", diagnostic.message)
+	testastic.Equal(t, "configure the azure devops server to advertise https urls", diagnostic.hint)
+	testastic.DeepEqual(t, []slog.Attr{
+		slog.String("provider", "azuredevops"),
+		slog.String("endpoint", "http://devops.example"),
+	}, diagnostic.attrs)
 }

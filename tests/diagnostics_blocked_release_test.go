@@ -412,8 +412,8 @@ func blockedProviders() []blockedProvider {
 	}
 }
 
-func (p blockedProvider) environment(server *httptest.Server, branch string) []string {
-	return append(p.env(server, branch), p.token+"="+blockedReleaseToken)
+func (p blockedProvider) environment(server *httptest.Server) []string {
+	return append(p.env(server, "main"), p.token+"="+blockedReleaseToken)
 }
 
 func TestDiagnosticsConfiguredBranchMissing(t *testing.T) {
@@ -446,7 +446,7 @@ func TestDiagnosticsConfiguredBranchMissing(t *testing.T) {
 			output := blockedRelease{
 				configPath: providerAutoMergeConfig(t, provider.name),
 				repoDir:    repoDir,
-				env:        provider.environment(server, "main"),
+				env:        provider.environment(server),
 				golden:     "configured_branch_missing",
 			}.assert(t)
 
@@ -520,7 +520,7 @@ func TestDiagnosticsProviderUnavailable(t *testing.T) {
 				output := blockedRelease{
 					configPath: fastRetryConfig(t, providerAutoMergeConfig(t, provider.name)),
 					repoDir:    repoDir,
-					env:        provider.environment(server, "main"),
+					env:        provider.environment(server),
 					golden:     "provider_" + scenario.name + "_" + provider.name,
 				}.assert(t)
 
@@ -546,12 +546,54 @@ func TestDiagnosticsProviderUnavailable(t *testing.T) {
 			output := blockedRelease{
 				configPath: fastRetryConfig(t, providerAutoMergeConfig(t, provider.name)),
 				repoDir:    repoDir,
-				env:        provider.environment(server, "main"),
+				env:        provider.environment(server),
 				golden:     "provider_unreachable_" + provider.name,
 			}.assert(t)
 
 			// then: one error names the provider even though no HTTP status exists
 			testastic.Contains(t, output, "provider="+provider.name)
+		})
+	}
+}
+
+func TestDiagnosticsRedirectRefused(t *testing.T) {
+	t.Parallel()
+
+	for _, provider := range blockedProviders() {
+		t.Run(provider.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a provider that redirects the branch lookup to a server on another port
+			var received atomic.Int32
+
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				received.Add(1)
+				w.WriteHeader(http.StatusNotFound)
+			}))
+			t.Cleanup(target.Close)
+
+			repoDir, shas := blockedReleaseRepo(t, provider.remote, "")
+			server := interceptProvider(t, provider.fake(t, shas), func(w http.ResponseWriter, r *http.Request) bool {
+				if !provider.branchHead(r) {
+					return false
+				}
+
+				http.Redirect(w, r, target.URL+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+
+				return true
+			})
+
+			// when: releasing at both verbosities
+			output := blockedRelease{
+				configPath: providerAutoMergeConfig(t, provider.name),
+				repoDir:    repoDir,
+				env:        provider.environment(server),
+				golden:     "provider_redirect_refused_" + provider.name,
+			}.assert(t)
+
+			// then: one error names the refused origin and the target receives no request
+			testastic.Contains(t, output, "endpoint="+target.URL)
+			testastic.Equal(t, int32(0), received.Load())
 		})
 	}
 }

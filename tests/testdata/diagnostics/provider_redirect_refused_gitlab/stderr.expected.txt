@@ -1,0 +1,1 @@
+ERROR provider redirected to another origin status=307 provider=gitlab method=GET path=/api/v4/projects/group%2Fservice/repository/branches/main endpoint=http://127.0.0.1:{{regex `\d+`}} hint="set GITLAB_URL to the final https url"

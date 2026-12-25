@@ -1,0 +1,1 @@
+ERROR provider redirected to another origin status=307 provider=azuredevops method=GET path=/contoso/platform/_apis/git/repositories/yeet/refs endpoint=http://127.0.0.1:{{regex `\d+`}} hint="set AZURE_DEVOPS_URL to the final https url"

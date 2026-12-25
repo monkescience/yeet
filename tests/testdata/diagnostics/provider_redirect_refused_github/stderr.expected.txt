@@ -1,0 +1,1 @@
+ERROR provider redirected to another origin status=307 provider=github method=GET path=/api/v3/repos/testorg/testrepo/commits/heads/main endpoint=http://127.0.0.1:{{regex `\d+`}} hint="set GITHUB_URL to the final https url"

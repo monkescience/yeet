@@ -70,6 +70,9 @@ yeet release
 
 yeet sends the token to that URL, so only set it in environments you control.
 
+yeet refuses redirects to another scheme, host, or port, so set the variable to the final HTTPS URL.
+For Azure DevOps, it also refuses service locations that are not HTTPS when the configured URL is HTTPS.
+
 ## Related documentation
 
 - [CI setup](ci.md)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/monkescience/yeet/internal/forge"
@@ -65,6 +66,10 @@ func newAzureDevOps(logger *slog.Logger,
 
 	if collection == "" {
 		collection = organization
+	}
+
+	if httpClient == nil {
+		httpClient = &http.Client{CheckRedirect: refuseUnsafeRedirects(providerNameAzureDevOps)}
 	}
 
 	connectionURL := fmt.Sprintf("%s/%s", baseURL, collection)
@@ -148,15 +153,20 @@ func newAzureDevOpsGitClient(
 	connection *azuredevops.Connection,
 	httpClient *http.Client,
 ) (git.Client, error) {
-	if httpClient == nil {
-		client, err := git.NewClient(ctx, connection)
-		if err != nil {
-			return nil, fmt.Errorf("create git client with default transport: %w", err)
-		}
-
-		return client, nil
+	client, err := newAzureDevOpsServiceClient(ctx, connection, httpClient, git.ResourceAreaId)
+	if err != nil {
+		return nil, err
 	}
 
+	return &git.ClientImpl{Client: *client}, nil
+}
+
+func newAzureDevOpsServiceClient(
+	ctx context.Context,
+	connection *azuredevops.Connection,
+	httpClient *http.Client,
+	resourceAreaID uuid.UUID,
+) (*azuredevops.Client, error) {
 	discoveryClient := azuredevops.NewClientWithOptions(
 		connection,
 		connection.BaseUrl,
@@ -168,36 +178,39 @@ func newAzureDevOpsGitClient(
 		return nil, fmt.Errorf("discover resource areas: %w", err)
 	}
 
-	gitBaseURL := connection.BaseUrl
+	serviceURL := connection.BaseUrl
 	if resourceAreas != nil && len(*resourceAreas) > 0 {
-		gitBaseURL = ""
+		serviceURL = ""
 
 		for _, resourceArea := range *resourceAreas {
-			if resourceArea.Id == nil || *resourceArea.Id != git.ResourceAreaId ||
+			if resourceArea.Id == nil || *resourceArea.Id != resourceAreaID ||
 				resourceArea.LocationUrl == nil {
 				continue
 			}
 
-			gitBaseURL = strings.TrimRight(*resourceArea.LocationUrl, "/")
+			serviceURL = strings.TrimRight(*resourceArea.LocationUrl, "/")
 
 			break
 		}
 
-		if gitBaseURL == "" {
+		if serviceURL == "" {
 			return nil, &azuredevops.ResourceAreaIdNotRegisteredError{
-				ResourceAreaId: git.ResourceAreaId,
+				ResourceAreaId: resourceAreaID,
 				Url:            connection.BaseUrl,
 			}
 		}
+
+		err = validateAzureDevOpsServiceLocation(connection.BaseUrl, serviceURL)
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	client := azuredevops.NewClientWithOptions(
+	return azuredevops.NewClientWithOptions(
 		connection,
-		gitBaseURL,
+		serviceURL,
 		azuredevops.WithHTTPClient(httpClient),
-	)
-
-	return &git.ClientImpl{Client: *client}, nil
+	), nil
 }
 
 func azureDevOpsStatusCode(err error) int {
