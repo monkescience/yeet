@@ -74,7 +74,7 @@ func gitHubAutoMergeIdentityMissing(reference string) error {
 	return &forge.AutoMergeUnsupportedError{
 		Provider:  providerNameGitHub,
 		Reference: reference,
-		Problem:   "pull request is missing a node ID or head SHA",
+		Problem:   "pull request is missing a node ID",
 	}
 }
 
@@ -85,9 +85,11 @@ func (g *GitHub) EnsureAutoMerge(ctx context.Context, number int, opts forge.Mer
 	}
 
 	current := gitHubMergeState(g.repo, number, pullRequest)
+	releaseBranch := mergeExpectedReleaseBranch(g.releaseBranch, opts.ReleaseBranch)
 
-	if !isTrustedMergeState(current, opts.BaseBranch, mergeExpectedReleaseBranch(g.releaseBranch, opts.ReleaseBranch)) {
-		return &forge.UntrustedReleasePRError{Reference: current.Reference}
+	err = verifyMergeState(current, opts.BaseBranch, releaseBranch, opts.ExpectedHeadSHA)
+	if err != nil {
+		return err
 	}
 
 	if current.IsMerged {
@@ -107,11 +109,8 @@ func (g *GitHub) EnsureAutoMerge(ctx context.Context, number int, opts forge.Mer
 	if pullRequest.AutoMerge != nil {
 		if queueRequired {
 			_, err = g.resolveGitHubAutoMergeMethod(ctx, opts.Method, queueMethod, queueRequired)
-			if err != nil {
-				return err
-			}
 
-			return nil
+			return err
 		}
 
 		return checkGitHubExistingAutoMergeMethod(current.Reference, opts.Method, pullRequest.AutoMerge.GetMergeMethod())
@@ -123,7 +122,7 @@ func (g *GitHub) EnsureAutoMerge(ctx context.Context, number int, opts forge.Mer
 	}
 
 	pullRequestID := strings.TrimSpace(pullRequest.GetNodeID())
-	if pullRequestID == "" || current.HeadSHA == "" {
+	if pullRequestID == "" {
 		return gitHubAutoMergeIdentityMissing(current.Reference)
 	}
 

@@ -29,7 +29,7 @@ func TestProviderAutoMergePublicationBoundary(t *testing.T) {
 			pr := &forge.PullRequest{Number: 12, URL: "https://example.com/pr/12", Branch: "yeet/release-main"}
 
 			// when: scheduling a reconciled release pull request
-			releases, err := r.lifecycle.autoMerge(t.Context(), pr, nil, nil)
+			releases, err := r.lifecycle.autoMerge(t.Context(), pr, "pushed-sha", nil, nil)
 
 			// then: scheduling never touches publication or falls back to direct merge
 			if failScheduling {
@@ -42,6 +42,7 @@ func TestProviderAutoMergePublicationBoundary(t *testing.T) {
 			testastic.Equal(t, cfg.Branch, stub.autoMergeOptions[0].BaseBranch)
 			testastic.Equal(t, pr.Branch, stub.autoMergeOptions[0].ReleaseBranch)
 			testastic.Equal(t, forge.MergeMethodAuto, stub.autoMergeOptions[0].Method)
+			testastic.Equal(t, "pushed-sha", stub.autoMergeOptions[0].ExpectedHeadSHA)
 			testastic.Equal(t, 0, len(releases))
 			testastic.Equal(t, 0, len(stub.preflightCalls))
 			testastic.Equal(t, 0, stub.mergePRCalls)

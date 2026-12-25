@@ -1,7 +1,7 @@
 {
   "body": {
     "merge_method": "rebase",
-    "sha": "abc123"
+    "sha": "6865616473686100000000000000000000000000"
   },
   "method": "PUT",
   "path": "/repos/o/r/pulls/1/merge"

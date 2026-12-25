@@ -8,6 +8,7 @@ Start with the advice in the error message. Rerun with `--verbose` (`-v`) for de
 |---|---|
 | Provider auto-merge is unsupported | Azure DevOps and GitLab before 17.11 need `auto_merge_mode: direct` |
 | The provider refuses to schedule the merge | Enable auto-merge in the repository settings and check the token permissions and branch rules. yeet does not fall back to `direct` |
+| Release pull request head is not the commit yeet pushed | Someone pushed to the release branch during the run, or the provider still reports the old head. Check the commit named in the error, then rerun yeet to rebuild the release branch |
 | The PR/MR merged but no release was published | In `provider` mode, the next CI run on the base branch publishes it. Make sure that run happens |
 
 See [Auto-merge](auto-merge.md).

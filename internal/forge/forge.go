@@ -67,9 +67,10 @@ const (
 )
 
 type MergeReleasePROptions struct {
-	BaseBranch    string
-	ReleaseBranch string
-	Method        MergeMethod
+	BaseBranch      string
+	ReleaseBranch   string
+	ExpectedHeadSHA string
+	Method          MergeMethod
 }
 
 type FileUpdate struct {
@@ -209,6 +210,7 @@ const (
 	MergeBlockedReasonClosed    MergeBlockedReason = "closed"
 	MergeBlockedReasonPolicy    MergeBlockedReason = "policy"
 	MergeBlockedReasonMethod    MergeBlockedReason = "method"
+	MergeBlockedReasonHead      MergeBlockedReason = "head"
 	MergeBlockedReasonFailure   MergeBlockedReason = "failure"
 	MergeBlockedReasonUnknown   MergeBlockedReason = "unknown"
 )

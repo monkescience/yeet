@@ -309,7 +309,7 @@ func describeAutoMergeUnsupported(d *diagnostic, err error) bool {
 
 func mergeDetailExplains(reason release.MergeReason) bool {
 	switch reason {
-	case release.MergeReasonMethod, release.MergeReasonPolicy,
+	case release.MergeReasonMethod, release.MergeReasonHead, release.MergeReasonPolicy,
 		release.MergeReasonProvider, release.MergeReasonUnknown:
 		return true
 	case release.MergeReasonConflicts, release.MergeReasonDraft, release.MergeReasonClosed:
@@ -772,6 +772,11 @@ func mergeDiagnostic(reason release.MergeReason) diagnostic {
 		return diagnostic{
 			message: "merge method is unavailable",
 			hint:    "enable the method in the provider settings or choose another --auto-merge-method",
+		}
+	case release.MergeReasonHead:
+		return diagnostic{
+			message: "release pull request head is not the commit yeet pushed",
+			hint:    "check who pushed to the release branch, then rerun yeet to rebuild it",
 		}
 	case release.MergeReasonProvider:
 		return diagnostic{message: "provider refused the merge", hint: inspectRequest}

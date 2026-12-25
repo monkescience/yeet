@@ -591,6 +591,7 @@ func handleGitLabAsyncMergeReleasePRContract(
 			writeJSON(t, w, map[string]any{
 				"iid":               42,
 				"state":             "merged",
+				"sha":               providerContractHeadSHA,
 				"merge_commit_sha":  providerContractMergeSHA,
 				"source_branch":     providerContractPendingBranch,
 				"target_branch":     providerContractBaseBranch,
@@ -1251,8 +1252,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 		// when: merging with auto method
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: squash is requested
@@ -1281,8 +1283,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 		// when: merging with auto method
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: the project's own merge method is left untouched
@@ -1310,8 +1313,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 		// when: merging with the project's fast-forward method
 		mergeSHA, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: gitLabSourceTipSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: the source tip is returned as the final commit on the target branch
@@ -1353,8 +1357,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 		// when: merging with the project's asynchronous fast-forward flow
 		mergeSHA, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: gitLabSourceTipSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: the source tip is returned once GitLab reports the MR merged
@@ -1387,8 +1392,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 		// when: merging with the project's asynchronous fast-forward flow
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: gitLabSourceTipSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: the unfinalized merge is reported instead of an empty commit
@@ -1414,8 +1420,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 		// when: merging with squash method
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodSquash,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodSquash,
 		})
 
 		// then: merge is blocked
@@ -1470,8 +1477,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 				// when: direct-merging with an explicit non-squash method
 				mergeSHA, err := p.MergeReleasePR(t.Context(), 1, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
-					Method:     tc.method,
+					ExpectedHeadSHA: gitLabSourceTipSHA,
+					BaseBranch:      providerContractBaseBranch,
+					Method:          tc.method,
 				})
 
 				// then: accept explicitly sets squash=false
@@ -1522,8 +1530,9 @@ func TestGitLabMergeReleasePRMethods(t *testing.T) {
 
 				// when: attempting a direct merge with an explicit non-squash method
 				_, err := p.MergeReleasePR(t.Context(), 1, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
-					Method:     tc.method,
+					ExpectedHeadSHA: gitLabSourceTipSHA,
+					BaseBranch:      providerContractBaseBranch,
+					Method:          tc.method,
 				})
 
 				// then: merge is blocked before calling PUT /merge
@@ -1862,7 +1871,8 @@ func TestGitLabMergeReleasePR(t *testing.T) {
 
 			// when: MergeReleasePR is invoked without force while readiness is recomputed
 			_, err := p.MergeReleasePR(context.Background(), 8, forge.MergeReleasePROptions{
-				BaseBranch: providerContractBaseBranch,
+				ExpectedHeadSHA: providerContractHeadSHA,
+				BaseBranch:      providerContractBaseBranch,
 			})
 
 			// then: the transient status does not prevent the merge request
@@ -1889,7 +1899,8 @@ func TestGitLabMergeReleasePR(t *testing.T) {
 
 		// when: MergeReleasePR is invoked without the force option
 		_, err := p.MergeReleasePR(context.Background(), 8, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
 		})
 
 		// then: forge.ErrMergeBlocked is returned with the detailed merge status in the message
@@ -1920,8 +1931,9 @@ func TestGitLabMergeReleasePR(t *testing.T) {
 
 		// when: MergeReleasePR is invoked with the squash merge method
 		_, err := p.MergeReleasePR(context.Background(), 8, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodSquash,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodSquash,
 		})
 
 		// then: repository readiness still blocks the merge
@@ -1996,7 +2008,8 @@ func gitLabRefusedAcceptServer(t *testing.T, refuse http.HandlerFunc) *atomic.In
 
 	// when: MergeReleasePR is invoked on the refused merge request
 	mergeSHA, err := p.MergeReleasePR(context.Background(), 8, forge.MergeReleasePROptions{
-		BaseBranch: providerContractBaseBranch,
+		ExpectedHeadSHA: providerContractHeadSHA,
+		BaseBranch:      providerContractBaseBranch,
 	})
 
 	testastic.ErrorIs(t, err, forge.ErrMergeBlocked)

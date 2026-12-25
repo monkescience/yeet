@@ -63,8 +63,9 @@ func (d mergeDriver[M]) run(ctx context.Context, opts forge.MergeReleasePROption
 		return "", err
 	}
 
-	if !d.isTrusted(current) {
-		return "", &forge.UntrustedReleasePRError{Reference: current.Reference}
+	err = d.verify(current, opts.ExpectedHeadSHA)
+	if err != nil {
+		return "", err
 	}
 
 	if current.IsMerged {
@@ -72,7 +73,7 @@ func (d mergeDriver[M]) run(ctx context.Context, opts forge.MergeReleasePROption
 			return current.MergeCommitSHA, nil
 		}
 
-		return d.awaitMergeCommit(ctx, current.Reference)
+		return d.awaitMergeCommit(ctx, current.Reference, opts.ExpectedHeadSHA)
 	}
 
 	err = checkMergeReadiness(current)
@@ -94,22 +95,26 @@ func (d mergeDriver[M]) run(ctx context.Context, opts forge.MergeReleasePROption
 		return mergeSHA, nil
 	}
 
-	return d.awaitMergeCommit(ctx, current.Reference)
+	return d.awaitMergeCommit(ctx, current.Reference, opts.ExpectedHeadSHA)
 }
 
-func (d mergeDriver[M]) isTrusted(current mergeState) bool {
-	return isTrustedMergeState(current, d.baseBranch, d.releaseBranch)
+func (d mergeDriver[M]) verify(current mergeState, expectedHeadSHA string) error {
+	return verifyMergeState(current, d.baseBranch, d.releaseBranch, expectedHeadSHA)
 }
 
-func (d mergeDriver[M]) awaitMergeCommit(ctx context.Context, reference string) (string, error) {
+func (d mergeDriver[M]) awaitMergeCommit(
+	ctx context.Context,
+	reference, expectedHeadSHA string,
+) (string, error) {
 	return d.polling.awaitMergedCommit(ctx, d.logger, reference, func(pollCtx context.Context) (string, error) {
 		current, err := d.forge.state(pollCtx)
 		if err != nil {
 			return "", err
 		}
 
-		if !d.isTrusted(current) {
-			return "", &forge.UntrustedReleasePRError{Reference: current.Reference}
+		err = d.verify(current, expectedHeadSHA)
+		if err != nil {
+			return "", err
 		}
 
 		switch {

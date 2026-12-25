@@ -1,0 +1,2 @@
+INFO  created release pull request url=https://example.test/mr/42 title="chore: release 1.1.0"
+ERROR provider request failed status=409 provider=gitlab method=PUT path=/api/v4/projects/group%2Fservice/merge_requests/42/merge operation="schedule release pull request auto-merge" hint="check the requested resource state and provider validation rules, or rerun with --verbose for details"

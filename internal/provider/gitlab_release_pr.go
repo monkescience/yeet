@@ -719,9 +719,7 @@ func (m *gitLabMerge) execute(
 	current mergeState,
 	acceptOptions *gitlab.AcceptMergeRequestOptions,
 ) (string, bool, error) {
-	if current.HeadSHA != "" {
-		acceptOptions.SHA = new(current.HeadSHA)
-	}
+	acceptOptions.SHA = new(current.HeadSHA)
 
 	merged, response, err := m.provider.client.MergeRequests.AcceptMergeRequest(
 		m.provider.projectID,

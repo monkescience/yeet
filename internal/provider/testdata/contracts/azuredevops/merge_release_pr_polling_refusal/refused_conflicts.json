@@ -5,5 +5,8 @@
   "sourceRefName": "refs/heads/yeet/release-main",
   "targetRefName": "refs/heads/main",
   "repository": {"name": "contoso-repo"},
-  "mergeFailureMessage": "the source branch conflicts with the target branch"
+  "mergeFailureMessage": "the source branch conflicts with the target branch",
+  "lastMergeSourceCommit": {
+    "commitId": "6865616473686100000000000000000000000000"
+  }
 }

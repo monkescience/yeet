@@ -35,6 +35,7 @@ type AzureOptions struct {
 	ExistingOpenReleasePRBody string
 	Files                     map[string]string
 	Reviewers                 map[string]string
+	HeadReplacement           HeadReplacement
 }
 
 type AzureCommit struct {
@@ -394,11 +395,22 @@ func azureCommitChangesHandler(opts AzureOptions) http.HandlerFunc {
 func azureUpdatePullRequestHandler(opts AzureOptions, merged *atomic.Bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
-			Status string `json:"status"`
+			Status                string `json:"status"`
+			LastMergeSourceCommit struct {
+				CommitID string `json:"commitId"`
+			} `json:"lastMergeSourceCommit"`
 		}
 
 		_ = json.UnmarshalRead(r.Body, &request)
 		if request.Status == azureStatusCompleted {
+			if request.LastMergeSourceCommit.CommitID != opts.HeadReplacement.current() {
+				writeContentJSON(w, http.StatusConflict, map[string]any{
+					"message": "The source branch has been modified since the last merge attempt.",
+				})
+
+				return
+			}
+
 			merged.Store(true)
 			writeJSON(w, azureMergedPendingPR(opts))
 
@@ -471,7 +483,7 @@ func registerAzureWrite(
 	mux.HandleFunc("POST "+repoAPI+"/refs", azureUpdateRefsHandler(opts, branchCreated))
 
 	mux.HandleFunc("POST "+repoAPI+"/pushes", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, map[string]any{azureKeyPushID: 1, keyCommits: []any{}})
+		writeJSON(w, azurePushResult(PushedSHA))
 	})
 
 	mux.HandleFunc("POST "+repoAPI+"/annotatedTags", func(w http.ResponseWriter, _ *http.Request) {
@@ -483,6 +495,17 @@ func registerAzureWrite(
 	})
 
 	mux.HandleFunc("GET "+repoAPI+"/items", azureItemsHandler(opts))
+}
+
+func azurePushResult(headSHA string) map[string]any {
+	return map[string]any{
+		azureKeyPushID: 1,
+		keyCommits:     []any{},
+		"refUpdates": []map[string]any{{
+			gitlabKeyName: "refs/heads/" + fakeReleaseBranch,
+			"newObjectId": headSHA,
+		}},
+	}
 }
 
 const azureKeySuccess = "success"
@@ -653,7 +676,6 @@ func azureMergedPendingPR(opts AzureOptions) map[string]any {
 	pr["description"] = "## release created\n\n" + azureReleaseManifest + "\n"
 
 	pr["lastMergeCommit"] = map[string]any{azureCommitIDKey: opts.BranchHeadSHA}
-	pr["lastMergeSourceCommit"] = map[string]any{azureCommitIDKey: opts.BranchHeadSHA}
 
 	return pr
 }
@@ -671,7 +693,7 @@ func azurePRBase(opts AzureOptions, id int, status string, draft, completed bool
 		"isDraft":       draft,
 		"mergeStatus":   "succeeded",
 		"lastMergeSourceCommit": map[string]any{
-			azureCommitIDKey: fakeMergeSHA,
+			azureCommitIDKey: opts.HeadReplacement.reported(),
 		},
 	}
 

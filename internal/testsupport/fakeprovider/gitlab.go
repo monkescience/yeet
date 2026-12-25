@@ -43,6 +43,7 @@ type GitLabOptions struct {
 	ExpectedAutoMergeRequests int
 	ForbidPublication         bool
 	Version                   string
+	HeadReplacement           HeadReplacement
 }
 
 type GitLabCommit struct {
@@ -236,7 +237,7 @@ func registerGitLabMerge(
 		writeJSON(w, gitlabCreatedBranch())
 	})
 	mux.HandleFunc("POST "+prefix+"/repository/commits", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, map[string]any{gitlabKeyID: "6e6577636f6d6d69747368610000000000000000"})
+		writeJSON(w, map[string]any{gitlabKeyID: PushedSHA})
 	})
 }
 
@@ -250,7 +251,9 @@ func registerGitLabMergeRequestRead(
 		if opts.AsynchronousMerge && mergeAccepted.Load() {
 			merged.Store(true)
 
-			writeJSON(w, gitlabMergedPendingMR(opts))
+			mr := gitlabMergedPendingMR(opts)
+			mr["sha"] = opts.HeadReplacement.merged()
+			writeJSON(w, mr)
 
 			return
 		}
@@ -259,6 +262,8 @@ func registerGitLabMergeRequestRead(
 		if opts.MergeBlocked {
 			mr["draft"] = true
 		}
+
+		mr["sha"] = opts.HeadReplacement.reported()
 
 		if opts.PendingChecks {
 			mr["detailed_merge_status"] = "checking"
@@ -316,7 +321,19 @@ func registerGitLabMergeAccept(
 			return
 		}
 
+		if request.SHA != opts.HeadReplacement.current() {
+			writeGitLabHeadMismatch(w)
+
+			return
+		}
+
 		gitlabMergeAcceptHandler(opts, mergeAccepted, merged)(w, r)
+	})
+}
+
+func writeGitLabHeadMismatch(w http.ResponseWriter) {
+	writeContentJSON(w, http.StatusConflict, map[string]any{
+		gitlabKeyMessage: "SHA does not match HEAD of source branch: " + fakeForeignSHA,
 	})
 }
 
@@ -389,7 +406,11 @@ func handleGitLabAutoMerge(
 
 	requestNumber := int(requests.Add(1))
 
-	testastic.Equal(t, fakeHeadSHA, headSHA)
+	if headSHA != opts.HeadReplacement.current() {
+		writeGitLabHeadMismatch(w)
+
+		return
+	}
 
 	if requestNumber <= len(opts.AutoMergeStatusCodes) && opts.AutoMergeStatusCodes[requestNumber-1] != 0 {
 		http.Error(w, "auto-merge refused", opts.AutoMergeStatusCodes[requestNumber-1])
@@ -746,7 +767,7 @@ func gitlabPendingMR(iid int) map[string]any {
 		"target_project_id": gitlabFakeMRID,
 		"draft":             false,
 		"work_in_progress":  false,
-		"sha":               fakeHeadSHA,
+		"sha":               PushedSHA,
 		"merge_commit_sha":  fakeMergeSHA,
 		"labels":            []string{fakePendingReleaseTag},
 	}

@@ -747,6 +747,7 @@ func handleGitHubAsyncMergeReleasePRContract(
 				"merge_commit_sha": providerContractMergeSHA,
 				"head": map[string]any{
 					"ref":  providerContractPendingBranch,
+					"sha":  providerContractHeadSHA,
 					"repo": map[string]any{"full_name": "o/r"},
 				},
 				"base": map[string]any{"ref": providerContractBaseBranch},
@@ -1249,8 +1250,9 @@ func TestGitHubResolveGitHubMergeMethod(t *testing.T) {
 
 		// when: merging with auto method
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: no error
@@ -1267,8 +1269,9 @@ func TestGitHubResolveGitHubMergeMethod(t *testing.T) {
 
 		// when: merging with squash method (which is disabled)
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodSquash,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodSquash,
 		})
 
 		// then: merge is blocked because squash is disabled
@@ -1286,8 +1289,9 @@ func TestGitHubResolveGitHubMergeMethod(t *testing.T) {
 
 		// when: merging with auto method
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: no error - auto selects rebase
@@ -1304,8 +1308,9 @@ func TestGitHubResolveGitHubMergeMethod(t *testing.T) {
 
 		// when: merging with auto method
 		_, err := p.MergeReleasePR(context.Background(), 1, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: merge is blocked
@@ -1497,7 +1502,8 @@ func TestGitHubMergeReleasePR(t *testing.T) {
 
 		// when: MergeReleasePR is invoked without the force option
 		_, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
 		})
 
 		// then: forge.ErrMergeBlocked is returned with the blocked mergeable state in the message
@@ -1528,8 +1534,9 @@ func TestGitHubMergeReleasePR(t *testing.T) {
 
 		// when: MergeReleasePR is invoked with auto method selection
 		_, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-			BaseBranch: providerContractBaseBranch,
-			Method:     forge.MergeMethodAuto,
+			ExpectedHeadSHA: providerContractHeadSHA,
+			BaseBranch:      providerContractBaseBranch,
+			Method:          forge.MergeMethodAuto,
 		})
 
 		// then: repository readiness still blocks the merge

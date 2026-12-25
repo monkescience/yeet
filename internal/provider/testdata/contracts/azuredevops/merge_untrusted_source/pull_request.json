@@ -7,5 +7,8 @@
   "mergeStatus": "succeeded",
   "isDraft": false,
   "sourceRefName": "refs/heads/yeet/release-main",
-  "targetRefName": "refs/heads/main"
+  "targetRefName": "refs/heads/main",
+  "lastMergeSourceCommit": {
+    "commitId": "6865616473686100000000000000000000000000"
+  }
 }

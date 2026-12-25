@@ -34,6 +34,7 @@ type releaseUnitOutcome struct {
 	plans       []TargetPlan
 	text        *RenderedRelease
 	pullRequest *forge.PullRequest
+	pushedSHA   string
 	releases    []FinalizedRelease
 	err         error
 }
@@ -341,6 +342,7 @@ func (l *releaseUnitLifecycle) reconcile(
 		unitOutcome := &outcome.units[index]
 		reconciled, err := l.createOrUpdate(ctx, unit, unitOutcome.text)
 		unitOutcome.pullRequest = reconciled.pullRequest
+		unitOutcome.pushedSHA = reconciled.pushedSHA
 		unitOutcome.plans = reconciled.plans
 
 		if reconciled.text != nil {
@@ -384,6 +386,7 @@ func (l *releaseUnitLifecycle) autoMergeUnits(
 		published, err := l.autoMerge(
 			ctx,
 			unitOutcome.pullRequest,
+			unitOutcome.pushedSHA,
 			unitOutcome.plans,
 			unitOutcome.text.ReleaseNames,
 		)
@@ -721,7 +724,7 @@ func (l *releaseUnitLifecycle) createOrUpdate(
 		return l.refreshExisting(ctx, pendingPRs[0], unit)
 	}
 
-	outcome.pullRequest, err = l.createNew(
+	outcome.pullRequest, outcome.pushedSHA, err = l.createNew(
 		ctx,
 		unit.ReleaseBranch,
 		rendered.PROptions,
@@ -791,7 +794,7 @@ func (l *releaseUnitLifecycle) refreshExisting(
 	}
 
 	outcome.text = rendered
-	outcome.pullRequest, err = l.updateExisting(
+	outcome.pullRequest, outcome.pushedSHA, err = l.updateExisting(
 		ctx,
 		existing,
 		existing.Branch,
@@ -994,6 +997,7 @@ func changelogEntryForRefresh(changelogBody, nextTag, previousTag, releasedRef s
 func (l *releaseUnitLifecycle) autoMerge(
 	ctx context.Context,
 	pullRequest *forge.PullRequest,
+	pushedSHA string,
 	plans []TargetPlan,
 	releaseNames map[string]string,
 ) ([]FinalizedRelease, error) {
@@ -1004,9 +1008,10 @@ func (l *releaseUnitLifecycle) autoMerge(
 	}
 
 	mergeOptions := forge.MergeReleasePROptions{
-		BaseBranch:    r.run.baseBranch,
-		Method:        forge.MergeMethod(r.run.autoMerge.method),
-		ReleaseBranch: pullRequest.Branch,
+		BaseBranch:      r.run.baseBranch,
+		Method:          forge.MergeMethod(r.run.autoMerge.method),
+		ReleaseBranch:   pullRequest.Branch,
+		ExpectedHeadSHA: pushedSHA,
 	}
 
 	if r.run.autoMerge.mode == config.AutoMergeModeProvider {
@@ -1054,20 +1059,20 @@ func (l *releaseUnitLifecycle) updateExisting(
 	prOpts forge.ReleasePROptions,
 	commitSubject string,
 	plans []TargetPlan,
-) (*forge.PullRequest, error) {
+) (*forge.PullRequest, string, error) {
 	err := l.forge.EnsureReleasePROpen(ctx, existing.Number)
 	if err != nil {
-		return nil, operationFailed("update release pull request", fmt.Errorf("update release PR: %w", err))
+		return nil, "", operationFailed("update release pull request", fmt.Errorf("update release PR: %w", err))
 	}
 
 	pushedSHA, err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	err = l.forge.UpdateReleasePR(ctx, existing.Number, pushedSHA, prOpts)
 	if err != nil {
-		return nil, operationFailed("update release pull request", fmt.Errorf("update release PR: %w", err))
+		return nil, "", operationFailed("update release pull request", fmt.Errorf("update release PR: %w", err))
 	}
 
 	existing.Title = prOpts.Title
@@ -1078,7 +1083,7 @@ func (l *releaseUnitLifecycle) updateExisting(
 		slog.String("title", prOpts.Title),
 	)
 
-	return existing, nil
+	return existing, pushedSHA, nil
 }
 
 func (l *releaseUnitLifecycle) createNew(
@@ -1087,20 +1092,20 @@ func (l *releaseUnitLifecycle) createNew(
 	prOpts forge.ReleasePROptions,
 	commitSubject string,
 	plans []TargetPlan,
-) (*forge.PullRequest, error) {
-	_, err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
+) (*forge.PullRequest, string, error) {
+	pushedSHA, err := l.branchUpdater.updateFiles(ctx, releaseBranch, plans, commitSubject)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	pr, err := l.forge.CreateReleasePR(ctx, prOpts)
 	if err != nil {
-		return nil, operationFailed("create release pull request", fmt.Errorf("create release PR: %w", err))
+		return nil, "", operationFailed("create release pull request", fmt.Errorf("create release PR: %w", err))
 	}
 
 	err = l.labels.opened(ctx, pr.Number)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	slog.InfoContext(ctx, "created release pull request",
@@ -1108,5 +1113,5 @@ func (l *releaseUnitLifecycle) createNew(
 		slog.String("title", prOpts.Title),
 	)
 
-	return pr, nil
+	return pr, pushedSHA, nil
 }

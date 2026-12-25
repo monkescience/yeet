@@ -787,8 +787,9 @@ func TestProviderContract(t *testing.T) {
 
 				// when: MergeReleasePR is invoked with the auto merge method on PR 42
 				mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
-					Method:     forge.MergeMethodAuto,
+					ExpectedHeadSHA: providerContractHeadSHA,
+					BaseBranch:      providerContractBaseBranch,
+					Method:          forge.MergeMethodAuto,
 				})
 
 				// then: the merge completes and returns the merge commit
@@ -810,8 +811,9 @@ func TestProviderContract(t *testing.T) {
 
 				// when: MergeReleasePR is invoked with the auto merge method on PR 42
 				mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
-					Method:     forge.MergeMethodAuto,
+					ExpectedHeadSHA: providerContractHeadSHA,
+					BaseBranch:      providerContractBaseBranch,
+					Method:          forge.MergeMethodAuto,
 				})
 
 				// then: no provisional commit is returned before the merge is applied
@@ -947,7 +949,8 @@ func TestProviderContract(t *testing.T) {
 
 				// when: MergeReleasePR is invoked without the force option on PR 42
 				_, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
+					ExpectedHeadSHA: providerContractHeadSHA,
+					BaseBranch:      providerContractBaseBranch,
 				})
 
 				// then: forge.ErrMergeBlocked is returned
@@ -965,8 +968,9 @@ func TestProviderContract(t *testing.T) {
 
 				// when: MergeReleasePR is invoked with the unsupported "octopus" merge method
 				_, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
-					Method:     forge.MergeMethod("octopus"),
+					ExpectedHeadSHA: providerContractHeadSHA,
+					BaseBranch:      providerContractBaseBranch,
+					Method:          forge.MergeMethod("octopus"),
 				})
 
 				// then: forge.ErrMergeMethodUnsupported is returned
@@ -1205,7 +1209,8 @@ func TestProviderContract(t *testing.T) {
 
 				// when: MergeReleasePR is invoked on PR 42
 				mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
+					ExpectedHeadSHA: providerContractHeadSHA,
+					BaseBranch:      providerContractBaseBranch,
 				})
 
 				// then: the trust check refuses the merge and no commit is reported
@@ -1229,7 +1234,8 @@ func TestProviderContract(t *testing.T) {
 
 				// when: MergeReleasePR is invoked on PR 42
 				mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-					BaseBranch: providerContractBaseBranch,
+					ExpectedHeadSHA: providerContractHeadSHA,
+					BaseBranch:      providerContractBaseBranch,
 				})
 
 				// then: conflicts always refuse the merge and no commit is reported

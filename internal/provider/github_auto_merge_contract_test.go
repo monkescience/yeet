@@ -61,8 +61,8 @@ func TestGitHubEnsureAutoMergeContract(t *testing.T) {
 		{name: "already merged", pullRequest: "merged"},
 		{name: "untrusted source", pullRequest: "untrusted", wantErr: forge.ErrUntrustedReleasePR},
 		{
-			name: "head protection unavailable", pullRequest: "no_head", queue: "no_queue",
-			wantErr: forge.ErrAutoMergeUnsupported,
+			name: "head protection unavailable", pullRequest: "no_head",
+			wantErr: forge.ErrEmptyCommitSHA,
 		},
 		{
 			name: "provider refuses scheduling", pullRequest: "pending", queue: "no_queue", input: "squash_input",
@@ -105,7 +105,8 @@ func TestGitHubEnsureAutoMergeContract(t *testing.T) {
 
 			// when: ensuring provider-managed merging without waiting for completion
 			err := p.EnsureAutoMerge(t.Context(), 42, forge.MergeReleasePROptions{
-				BaseBranch: "main", ReleaseBranch: "yeet/release-main", Method: scenario.method,
+				ExpectedHeadSHA: providerContractHeadSHA,
+				BaseBranch:      "main", ReleaseBranch: "yeet/release-main", Method: scenario.method,
 			})
 
 			// then: only the expected SHA-protected scheduling operation is allowed

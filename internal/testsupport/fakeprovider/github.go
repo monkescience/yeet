@@ -67,6 +67,7 @@ type GitHubOptions struct {
 	ExpectedAutoMergeRequests     int
 	AssertPublication             bool
 	ForbidPublication             bool
+	HeadReplacement               HeadReplacement
 }
 
 type GitHubPullRequestExpectation struct {
@@ -455,7 +456,6 @@ func handleGitHubAutoMergeMutation(
 	requestNumber := int(requests.Add(1))
 	input, _ := payload.Variables["input"].(map[string]any)
 	testastic.Equal(t, "PR_fake42", input["pullRequestId"])
-	testastic.Equal(t, fakeHeadSHA, input["expectedHeadOid"])
 
 	if opts.ExpectedAutoMergeMethod != "" {
 		method, _ := input["mergeMethod"].(string)
@@ -470,11 +470,23 @@ func handleGitHubAutoMergeMutation(
 		return
 	}
 
+	if input["expectedHeadOid"] != opts.HeadReplacement.current() {
+		writeJSON(w, map[string]any{
+			"errors": []map[string]any{{githubKeyMessage: "Head SHA does not match expectedHeadOid"}},
+		})
+
+		return
+	}
+
 	if opts.AutoMergeImmediate {
 		merged.Store(true)
 	}
 
-	if strings.Contains(payload.Query, "enqueuePullRequest") {
+	writeGitHubAutoMergeAccepted(w, payload.Query)
+}
+
+func writeGitHubAutoMergeAccepted(w http.ResponseWriter, query string) {
+	if strings.Contains(query, "enqueuePullRequest") {
 		writeJSON(w, map[string]any{
 			githubKeyData: map[string]any{
 				"enqueuePullRequest": map[string]any{
@@ -903,8 +915,6 @@ func registerGitHubGitData(
 ) {
 	t.Helper()
 
-	const fakeCommitSHA = "6e6577636f6d6d69747368610000000000000000"
-
 	const fakeTreeSHA = "7472656573686100000000000000000000000000"
 
 	mux.HandleFunc("GET "+prefix+"/git/ref/heads/{branch...}", githubBranchRefHandler(opts))
@@ -918,7 +928,7 @@ func registerGitHubGitData(
 	mux.HandleFunc("PATCH "+prefix+"/git/refs/heads/{branch...}", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
 			githubKeyRef:    "refs/heads/" + r.PathValue("branch"),
-			githubKeyObject: map[string]any{githubKeySHA: fakeCommitSHA, githubKeyType: githubKeyCommit},
+			githubKeyObject: map[string]any{githubKeySHA: PushedSHA, githubKeyType: githubKeyCommit},
 		})
 	})
 
@@ -951,7 +961,7 @@ func registerGitHubGitData(
 		}
 
 		writeJSON(w, map[string]any{
-			githubKeySHA:   fakeCommitSHA,
+			githubKeySHA:   PushedSHA,
 			contentKeyTree: map[string]any{githubKeySHA: fakeTreeSHA},
 		})
 	})
@@ -1163,15 +1173,38 @@ func registerGitHubPullsWrite(
 		writeJSON(w, []any{})
 	})
 
-	mux.HandleFunc("PUT "+prefix+"/pulls/{number}/merge", func(w http.ResponseWriter, _ *http.Request) {
-		merged.Store(true)
-		writeJSON(w, map[string]any{fakeStateMerged: true, githubKeySHA: fakeMergeSHA})
-	})
+	mux.HandleFunc("PUT "+prefix+"/pulls/{number}/merge", githubMergeHandler(opts, merged))
 
 	mux.HandleFunc(
 		"POST "+prefix+"/pulls/{number}/requested_reviewers",
 		githubRequestReviewersHandler(opts, reviewersRequested),
 	)
+}
+
+func githubMergeHandler(opts GitHubOptions, merged *atomic.Bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			SHA string `json:"sha"`
+		}
+
+		err := json.UnmarshalRead(r.Body, &request)
+		if err != nil {
+			http.Error(w, "invalid merge request", http.StatusBadRequest)
+
+			return
+		}
+
+		if request.SHA != opts.HeadReplacement.current() {
+			writeContentJSON(w, http.StatusConflict, map[string]any{
+				githubKeyMessage: "Head branch was modified. Review and try the merge again.",
+			})
+
+			return
+		}
+
+		merged.Store(true)
+		writeJSON(w, map[string]any{fakeStateMerged: true, githubKeySHA: fakeMergeSHA})
+	}
 }
 
 // GitHub rejects long bodies only on create. Updates are never rejected and silently keep the old
@@ -1531,7 +1564,7 @@ func githubPendingPR(opts GitHubOptions, number int) map[string]any {
 		githubKeyHTMLURL:  "https://example.test/pulls/" + strconv.Itoa(number),
 		"head": map[string]any{
 			githubKeyRef: githubOpenReleasePRBranch(opts),
-			githubKeySHA: fakeHeadSHA,
+			githubKeySHA: opts.HeadReplacement.reported(),
 			"repo": map[string]any{
 				"full_name": opts.Owner + "/" + opts.Repo,
 			},

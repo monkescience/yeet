@@ -291,6 +291,7 @@ func TestAzureDevOpsMergeReleasePRWaitsForFinalMergeCommit(t *testing.T) {
 					"lastMergeCommit": map[string]any{
 						"commitId": "66696e616c736861000000000000000000000000",
 					},
+					"lastMergeSourceCommit": map[string]any{"commitId": providerContractHeadSHA},
 				})
 
 				return
@@ -305,7 +306,7 @@ func TestAzureDevOpsMergeReleasePRWaitsForFinalMergeCommit(t *testing.T) {
 				"targetRefName": "refs/heads/main",
 				"repository":    map[string]any{"name": azureDevOpsContractRepo},
 				"lastMergeSourceCommit": map[string]any{
-					"commitId": "736f757263657368610000000000000000000000",
+					"commitId": "6865616473686100000000000000000000000000",
 				},
 			})
 		case r.Method == http.MethodPatch && r.URL.Path == azureDevOpsContractRepoAPI("pullRequests/42"):
@@ -319,7 +320,7 @@ func TestAzureDevOpsMergeReleasePRWaitsForFinalMergeCommit(t *testing.T) {
 					"commitId": "7072657669657773686100000000000000000000",
 				},
 				"lastMergeSourceCommit": map[string]any{
-					"commitId": "736f757263657368610000000000000000000000",
+					"commitId": "6865616473686100000000000000000000000000",
 				},
 			})
 		default:
@@ -338,8 +339,9 @@ func TestAzureDevOpsMergeReleasePRWaitsForFinalMergeCommit(t *testing.T) {
 
 	// when: the release pull request is submitted for completion
 	mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-		BaseBranch: providerContractBaseBranch,
-		Method:     forge.MergeMethodSquash,
+		ExpectedHeadSHA: providerContractHeadSHA,
+		BaseBranch:      providerContractBaseBranch,
+		Method:          forge.MergeMethodSquash,
 	})
 
 	// then: the provisional commit is skipped and the applied merge commit is returned
@@ -386,8 +388,9 @@ func TestAzureDevOpsMergeReleasePRFastRefusal(t *testing.T) {
 
 	// when: MergeReleasePR is invoked on the refused pull request
 	mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-		BaseBranch: providerContractBaseBranch,
-		Method:     forge.MergeMethodSquash,
+		ExpectedHeadSHA: providerContractHeadSHA,
+		BaseBranch:      providerContractBaseBranch,
+		Method:          forge.MergeMethodSquash,
 	})
 
 	// then: the refusal is reported as a blocked merge without waiting for the forge
@@ -487,8 +490,9 @@ func TestAzureDevOpsMergeReleasePRPollingRefusal(t *testing.T) {
 
 			// when: MergeReleasePR polls a completion that Azure later refuses
 			mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-				BaseBranch: providerContractBaseBranch,
-				Method:     forge.MergeMethodSquash,
+				ExpectedHeadSHA: providerContractHeadSHA,
+				BaseBranch:      providerContractBaseBranch,
+				Method:          forge.MergeMethodSquash,
 			})
 
 			// then: the terminal refusal is preserved instead of becoming a polling timeout
@@ -534,6 +538,7 @@ func TestAzureDevOpsMergeReleasePRRejectsQueuedCommitFromCompletedPullRequest(t 
 			"lastMergeCommit": map[string]any{
 				"commitId": "7072657669657773686100000000000000000000",
 			},
+			"lastMergeSourceCommit": map[string]any{"commitId": providerContractHeadSHA},
 		})
 	})
 
@@ -548,7 +553,8 @@ func TestAzureDevOpsMergeReleasePRRejectsQueuedCommitFromCompletedPullRequest(t 
 
 	// when: completion is retried for the already completed pull request
 	_, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-		BaseBranch: providerContractBaseBranch,
+		ExpectedHeadSHA: providerContractHeadSHA,
+		BaseBranch:      providerContractBaseBranch,
 	})
 
 	// then: the queued preview commit is never exposed as the final merge commit
@@ -608,8 +614,9 @@ func TestAzureDevOpsMergeReleasePRRejectsPullRequestFromAnotherRepository(t *tes
 
 	// when: the foreign pull request is submitted for completion
 	mergeSHA, err := p.MergeReleasePR(context.Background(), 42, forge.MergeReleasePROptions{
-		BaseBranch: providerContractBaseBranch,
-		Method:     forge.MergeMethodSquash,
+		ExpectedHeadSHA: providerContractHeadSHA,
+		BaseBranch:      providerContractBaseBranch,
+		Method:          forge.MergeMethodSquash,
 	})
 
 	// then: it is refused as untrusted before any completion is attempted
@@ -1595,13 +1602,14 @@ func azureDevOpsAsyncMergeReleasePRHandler(t *testing.T) http.HandlerFunc {
 		case r.Method == http.MethodGet && r.URL.Path == azureDevOpsContractPullRequestAPI():
 			if completed.Load() {
 				writeJSON(t, w, map[string]any{
-					"pullRequestId":   42,
-					"status":          "completed",
-					"mergeStatus":     "succeeded",
-					"sourceRefName":   "refs/heads/" + providerContractPendingBranch,
-					"targetRefName":   "refs/heads/" + providerContractBaseBranch,
-					"repository":      map[string]any{"name": azureDevOpsContractRepo},
-					"lastMergeCommit": map[string]any{"commitId": providerContractMergeSHA},
+					"pullRequestId":         42,
+					"status":                "completed",
+					"mergeStatus":           "succeeded",
+					"sourceRefName":         "refs/heads/" + providerContractPendingBranch,
+					"targetRefName":         "refs/heads/" + providerContractBaseBranch,
+					"repository":            map[string]any{"name": azureDevOpsContractRepo},
+					"lastMergeCommit":       map[string]any{"commitId": providerContractMergeSHA},
+					"lastMergeSourceCommit": map[string]any{"commitId": providerContractHeadSHA},
 				})
 
 				return

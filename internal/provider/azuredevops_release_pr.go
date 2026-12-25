@@ -593,10 +593,7 @@ func (m *azureDevOpsMerge) execute(
 		CompletionOptions: &git.GitPullRequestCompletionOptions{
 			MergeStrategy: &strategy,
 		},
-	}
-
-	if current.HeadSHA != "" {
-		update.LastMergeSourceCommit = &git.GitCommitRef{CommitId: &current.HeadSHA}
+		LastMergeSourceCommit: &git.GitCommitRef{CommitId: &current.HeadSHA},
 	}
 
 	merged, err := gitClient.UpdatePullRequest(ctx, git.UpdatePullRequestArgs{

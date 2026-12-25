@@ -187,7 +187,7 @@ func TestDiagnosticsMergeTimeoutWhileResponsive(t *testing.T) {
 				"iid":                   42,
 				"state":                 "opened",
 				"detailed_merge_status": "mergeable",
-				"sha":                   shas[1],
+				"sha":                   fakeprovider.PushedSHA,
 				"source_branch":         "yeet/release-main",
 				"target_branch":         "main",
 				"source_project_id":     42,

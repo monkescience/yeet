@@ -84,6 +84,7 @@ func TestClassifyMergeReason(t *testing.T) {
 		{name: "closed", cause: blockedFailure(forge.MergeBlockedReasonClosed), expected: MergeReasonClosed},
 		{name: "policy", cause: blockedFailure(forge.MergeBlockedReasonPolicy), expected: MergeReasonPolicy},
 		{name: "method refusal", cause: blockedFailure(forge.MergeBlockedReasonMethod), expected: MergeReasonMethod},
+		{name: "head", cause: blockedFailure(forge.MergeBlockedReasonHead), expected: MergeReasonHead},
 		{name: "provider refusal", cause: blockedFailure(forge.MergeBlockedReasonFailure), expected: MergeReasonProvider},
 		{name: "unknown refusal", cause: blockedFailure(forge.MergeBlockedReasonUnknown), expected: MergeReasonUnknown},
 		{name: "unsupported method", cause: forge.ErrMergeMethodUnsupported, expected: MergeReasonMethod},

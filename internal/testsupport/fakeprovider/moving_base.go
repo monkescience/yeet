@@ -12,7 +12,7 @@ import (
 
 const (
 	movingBasePushedSHA  = "7075736865647368610000000000000000000000"
-	movingBaseReleaseSHA = "6e6577636f6d6d69747368610000000000000000"
+	movingBaseReleaseSHA = PushedSHA
 	movingBaseTreeSHA    = "7472656573686100000000000000000000000000"
 )
 
@@ -325,7 +325,7 @@ func (b *MovingBase) pushAzureCommit(t *testing.T, w http.ResponseWriter, r *htt
 	b.commitRelease(b.releaseTip, changes)
 	b.releaseTip = movingBaseReleaseSHA
 
-	writeJSON(w, map[string]any{azureKeyPushID: 1, keyCommits: []any{}})
+	writeJSON(w, azurePushResult(movingBaseReleaseSHA))
 }
 
 func writeMovingBaseAzureRef(w http.ResponseWriter, branch, sha string) {

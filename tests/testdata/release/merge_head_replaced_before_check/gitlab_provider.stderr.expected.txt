@@ -1,0 +1,2 @@
+INFO  created release pull request url=https://example.test/mr/42 title="chore: release 1.1.0"
+ERROR release pull request head is not the commit yeet pushed: head is 666f726569676e73686100000000000000000000, expected 6e6577636f6d6d69747368610000000000000000 pull_request="merge request !42" hint="check who pushed to the release branch, then rerun yeet to rebuild it"

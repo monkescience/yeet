@@ -421,16 +421,13 @@ func TestGitLabEnsureAutoMerge(t *testing.T) {
 
 		// given: a trusted merge request without a head SHA
 		server := newGitLabAutoMergeServer(t, func(w http.ResponseWriter, r *http.Request) {
-			switch {
-			case isGitLabAutoMergeRequest(r, http.MethodGet, "/api/v4/projects/o%2Fr/merge_requests/42"):
+			if isGitLabAutoMergeRequest(r, http.MethodGet, "/api/v4/projects/o%2Fr/merge_requests/42") {
 				writeJSONFixture(t, w, gitLabAutoMergeFixtureRoot+"pr_empty_sha.json")
-			case isGitLabAutoMergeRequest(r, http.MethodGet, "/api/v4/version"):
-				writeJSONFixture(t, w, gitLabAutoMergeFixtureRoot+"version.json")
-			case isGitLabAutoMergeRequest(r, http.MethodGet, "/api/v4/projects/o%2Fr"):
-				writeJSONFixture(t, w, gitLabAutoMergeFixtureRoot+"project.json")
-			default:
-				fatalUnexpectedProviderRequest(t, "GitLab", r)
+
+				return
 			}
+
+			fatalUnexpectedProviderRequest(t, "GitLab", r)
 		})
 		p := newGitLabContractProvider(t, server)
 
@@ -451,9 +448,10 @@ func newGitLabAutoMergeServer(t *testing.T, handler http.HandlerFunc) *httptest.
 
 func gitLabAutoMergeContractOptions(method forge.MergeMethod) forge.MergeReleasePROptions {
 	return forge.MergeReleasePROptions{
-		BaseBranch:    providerContractBaseBranch,
-		ReleaseBranch: providerContractReleaseBranch,
-		Method:        method,
+		ExpectedHeadSHA: gitLabSourceTipSHA,
+		BaseBranch:      providerContractBaseBranch,
+		ReleaseBranch:   providerContractReleaseBranch,
+		Method:          method,
 	}
 }
 

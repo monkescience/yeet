@@ -5,5 +5,8 @@
   "sourceRefName": "refs/heads/yeet/release-main",
   "targetRefName": "refs/heads/main",
   "repository": {"name": "contoso-repo"},
-  "mergeFailureMessage": "the provider could not create the merge commit"
+  "mergeFailureMessage": "the provider could not create the merge commit",
+  "lastMergeSourceCommit": {
+    "commitId": "6865616473686100000000000000000000000000"
+  }
 }

@@ -22,6 +22,10 @@ Provider mode needs native auto-merge enabled in the repository settings, and a 
 Direct mode needs a token that may merge into the base branch.
 See [Authentication](authentication.md) for permissions.
 
+In both modes, yeet only accepts the commit it pushed to the release branch in the same run.
+If the PR/MR has any other head, the run fails and yeet does not merge or schedule it.
+In provider mode, yeet checks the head when it schedules the merge. The provider decides what happens to a later push.
+
 Turning auto-merge off does not cancel a merge the provider already scheduled. Cancel it in the provider.
 
 ## Merge methods

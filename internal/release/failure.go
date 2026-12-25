@@ -42,6 +42,7 @@ const (
 	MergeReasonClosed    MergeReason = "closed"
 	MergeReasonPolicy    MergeReason = "policy"
 	MergeReasonMethod    MergeReason = "method"
+	MergeReasonHead      MergeReason = "head"
 	MergeReasonProvider  MergeReason = "provider"
 	MergeReasonUnknown   MergeReason = "unknown"
 )
@@ -290,6 +291,8 @@ func classifyMergeReason(err error) MergeReason {
 		return MergeReasonPolicy
 	case forge.MergeBlockedReasonMethod:
 		return MergeReasonMethod
+	case forge.MergeBlockedReasonHead:
+		return MergeReasonHead
 	case forge.MergeBlockedReasonFailure:
 		return MergeReasonProvider
 	case forge.MergeBlockedReasonUnknown:

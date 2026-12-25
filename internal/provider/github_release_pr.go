@@ -531,10 +531,7 @@ func (m *gitHubMerge) resolveMethod(ctx context.Context, requested forge.MergeMe
 }
 
 func (m *gitHubMerge) execute(ctx context.Context, current mergeState, method forge.MergeMethod) (string, bool, error) {
-	mergeOptions := &github.PullRequestOptions{MergeMethod: string(method)}
-	if current.HeadSHA != "" {
-		mergeOptions.SHA = current.HeadSHA
-	}
+	mergeOptions := &github.PullRequestOptions{MergeMethod: string(method), SHA: current.HeadSHA}
 
 	result, _, err := m.provider.client.PullRequests.Merge(
 		ctx,

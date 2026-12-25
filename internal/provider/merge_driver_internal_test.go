@@ -10,6 +10,11 @@ import (
 	"github.com/monkescience/yeet/internal/forge"
 )
 
+const (
+	testPushedSHA  = "7075736865647368610000000000000000000000"
+	testForeignSHA = "666f726569676e73686100000000000000000000"
+)
+
 type fakeForgeMerge struct {
 	states       []mergeState
 	executeSHA   string
@@ -41,11 +46,16 @@ func (f *fakeForgeMerge) execute(context.Context, mergeState, forge.MergeMethod)
 func mergeableState() mergeState {
 	return mergeState{
 		Reference:      "pull request #42",
+		HeadSHA:        testPushedSHA,
 		SourceBranch:   "yeet/release-main",
 		BaseBranch:     "main",
 		IsOpen:         true,
 		SameRepository: true,
 	}
+}
+
+func testMergeOptions() forge.MergeReleasePROptions {
+	return forge.MergeReleasePROptions{ExpectedHeadSHA: testPushedSHA}
 }
 
 func newTestMergeDriver(adapter forgeMerge[forge.MergeMethod]) mergeDriver[forge.MergeMethod] {
@@ -116,7 +126,7 @@ func TestMergeDriverRefusesBeforeMutating(t *testing.T) {
 			adapter := &fakeForgeMerge{states: []mergeState{testCase.current()}}
 
 			// when: the merge driver runs
-			mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), forge.MergeReleasePROptions{})
+			mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), testMergeOptions())
 
 			// then: the reason is named and no merge is attempted
 			var blocked *forge.MergeBlockedError
@@ -145,7 +155,7 @@ func TestMergeDriverRefusesAnUntrustedRequestBeforeMutating(t *testing.T) {
 	adapter := &fakeForgeMerge{states: []mergeState{current}}
 
 	// when: the merge driver runs
-	mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), forge.MergeReleasePROptions{})
+	mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), testMergeOptions())
 
 	// then: the trust check refuses before the merge method is even resolved
 	testastic.ErrorIs(t, err, forge.ErrUntrustedReleasePR)
@@ -170,7 +180,7 @@ func TestMergeDriverRefusesARetargetedRequestBeforeMutating(t *testing.T) {
 	driver.releaseBranch = "yeet/release-main"
 
 	// when: the merge driver runs
-	mergeSHA, err := driver.run(context.Background(), forge.MergeReleasePROptions{})
+	mergeSHA, err := driver.run(context.Background(), testMergeOptions())
 
 	// then: the changed base is untrusted and no merge is attempted
 	testastic.ErrorIs(t, err, forge.ErrUntrustedReleasePR)
@@ -194,7 +204,7 @@ func TestMergeDriverRefusesARetargetedAlreadyMergedRequest(t *testing.T) {
 	driver.releaseBranch = "yeet/release-main"
 
 	// when: the merge driver reads the completed request
-	mergeSHA, err := driver.run(context.Background(), forge.MergeReleasePROptions{})
+	mergeSHA, err := driver.run(context.Background(), testMergeOptions())
 
 	// then: the wrong-target merge commit is rejected
 	testastic.ErrorIs(t, err, forge.ErrUntrustedReleasePR)
@@ -217,7 +227,7 @@ func TestMergeDriverRefusesARetargetedRequestWhilePolling(t *testing.T) {
 	driver.releaseBranch = "yeet/release-main"
 
 	// when: the merge driver polls for the final commit
-	mergeSHA, err := driver.run(context.Background(), forge.MergeReleasePROptions{})
+	mergeSHA, err := driver.run(context.Background(), testMergeOptions())
 
 	// then: the changed base prevents the wrong-target commit from being published
 	testastic.ErrorIs(t, err, forge.ErrUntrustedReleasePR)
@@ -237,7 +247,7 @@ func TestMergeDriverAnswersAnAlreadyMergedRequestWithoutMerging(t *testing.T) {
 	adapter := &fakeForgeMerge{states: []mergeState{current}}
 
 	// when: the merge driver runs
-	mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), forge.MergeReleasePROptions{})
+	mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), testMergeOptions())
 
 	// then: the existing merge commit is returned without a second merge
 	testastic.NoError(t, err)
@@ -260,7 +270,7 @@ func TestMergeDriverPollsOnlyWhenTheMergeIsStillPending(t *testing.T) {
 		}
 
 		// when: the merge driver runs
-		mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), forge.MergeReleasePROptions{})
+		mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), testMergeOptions())
 
 		// then: the reported commit is returned and the forge is not read again
 		testastic.NoError(t, err)
@@ -280,7 +290,7 @@ func TestMergeDriverPollsOnlyWhenTheMergeIsStillPending(t *testing.T) {
 		adapter := &fakeForgeMerge{states: []mergeState{mergeableState(), merged}}
 
 		// when: the merge driver runs
-		mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), forge.MergeReleasePROptions{})
+		mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), testMergeOptions())
 
 		// then: the commit comes from the poll rather than the completion response
 		testastic.NoError(t, err)
@@ -302,7 +312,7 @@ func TestMergeDriverPollsOnlyWhenTheMergeIsStillPending(t *testing.T) {
 		adapter := &fakeForgeMerge{states: []mergeState{mergeableState(), refused}}
 
 		// when: the merge driver polls the accepted merge
-		mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), forge.MergeReleasePROptions{})
+		mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), testMergeOptions())
 
 		// then: the normalized refusal is returned after one read
 		var blocked *forge.MergeBlockedError
@@ -319,4 +329,63 @@ func TestMergeDriverPollsOnlyWhenTheMergeIsStillPending(t *testing.T) {
 		testastic.Equal(t, 2, adapter.stateCalls)
 		testastic.Equal(t, 1, adapter.executeCalls)
 	})
+}
+
+func TestMergeDriverRefusesAnyHeadButTheExpectedOne(t *testing.T) {
+	t.Parallel()
+
+	foreign := mergeableState()
+	foreign.HeadSHA = testForeignSHA
+
+	merged := foreign
+	merged.IsOpen = false
+	merged.IsMerged = true
+	merged.MergeCommitSHA = "666f726569676e6d657267650000000000000000"
+
+	for _, testCase := range []struct {
+		name         string
+		states       []mergeState
+		executeCalls int
+	}{
+		{name: "already merged", states: []mergeState{merged}},
+		{name: "replaced while polling", states: []mergeState{mergeableState(), foreign}, executeCalls: 1},
+		{name: "merged while polling", states: []mergeState{mergeableState(), merged}, executeCalls: 1},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a forge reporting a foreign head at some point of the merge
+			adapter := &fakeForgeMerge{states: testCase.states}
+
+			// when: the merge driver runs
+			mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), testMergeOptions())
+
+			// then: the head is named as the reason and no merge commit is reported for publication
+			var blocked *forge.MergeBlockedError
+			testastic.ErrorAs(t, err, &blocked)
+
+			if blocked == nil {
+				return
+			}
+
+			testastic.Equal(t, forge.MergeBlockedReasonHead, blocked.Reason)
+			testastic.Equal(t, "", mergeSHA)
+			testastic.Equal(t, testCase.executeCalls, adapter.executeCalls)
+		})
+	}
+}
+
+func TestMergeDriverRefusesToMergeWithoutAPushedCommit(t *testing.T) {
+	t.Parallel()
+
+	// given: a mergeable release PR and a push whose commit the provider did not report
+	adapter := &fakeForgeMerge{states: []mergeState{mergeableState()}}
+
+	// when: the merge driver runs without an expected head
+	mergeSHA, err := newTestMergeDriver(adapter).run(context.Background(), forge.MergeReleasePROptions{})
+
+	// then: the merge is refused instead of falling back to the reported head
+	testastic.ErrorIs(t, err, forge.ErrEmptyCommitSHA)
+	testastic.Equal(t, "", mergeSHA)
+	testastic.Equal(t, 0, adapter.executeCalls)
 }

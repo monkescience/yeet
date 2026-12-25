@@ -522,6 +522,12 @@ func TestMergeDiagnostic(t *testing.T) {
 			hint:    "enable the method in the provider settings or choose another --auto-merge-method",
 		},
 		{
+			name:    "head",
+			reason:  release.MergeReasonHead,
+			message: "release pull request head is not the commit yeet pushed",
+			hint:    "check who pushed to the release branch, then rerun yeet to rebuild it",
+		},
+		{
 			name:    "provider",
 			reason:  release.MergeReasonProvider,
 			message: "provider refused the merge",

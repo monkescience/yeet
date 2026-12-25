@@ -5,5 +5,8 @@
   "sourceRefName": "refs/heads/yeet/release-main",
   "targetRefName": "refs/heads/main",
   "repository": {"name": "contoso-repo"},
-  "mergeFailureMessage": "the merge was rejected by a branch policy"
+  "mergeFailureMessage": "the merge was rejected by a branch policy",
+  "lastMergeSourceCommit": {
+    "commitId": "6865616473686100000000000000000000000000"
+  }
 }

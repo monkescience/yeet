@@ -31,8 +31,11 @@ func (g *GitLab) EnsureAutoMerge(ctx context.Context, number int, opts forge.Mer
 	}
 
 	current := gitLabMergeState(reference, mergeRequest)
-	if !isTrustedMergeState(current, opts.BaseBranch, mergeExpectedReleaseBranch(g.releaseBranch, opts.ReleaseBranch)) {
-		return &forge.UntrustedReleasePRError{Reference: current.Reference}
+	releaseBranch := mergeExpectedReleaseBranch(g.releaseBranch, opts.ReleaseBranch)
+
+	err = verifyMergeState(current, opts.BaseBranch, releaseBranch, opts.ExpectedHeadSHA)
+	if err != nil {
+		return err
 	}
 
 	if current.IsMerged {
@@ -143,10 +146,6 @@ func (g *GitLab) ensureGitLabAutoMerge(
 	reference, headSHA string,
 	acceptOptions *gitlab.AcceptMergeRequestOptions,
 ) error {
-	if headSHA == "" {
-		return fmt.Errorf("%w: %s", forge.ErrEmptyCommitSHA, reference)
-	}
-
 	acceptOptions.SHA = new(headSHA)
 
 	accepted, response, err := g.client.MergeRequests.AcceptMergeRequest(
@@ -236,14 +235,9 @@ func (g *GitLab) ensureGitLabMergeTrain(
 
 	trainOptions := &gitlab.AddMergeRequestToMergeTrainOptions{
 		AutoMerge: new(true),
+		SHA:       new(headSHA),
 		Squash:    acceptOptions.Squash,
 	}
-
-	if headSHA == "" {
-		return fmt.Errorf("%w: %s", forge.ErrEmptyCommitSHA, reference)
-	}
-
-	trainOptions.SHA = new(headSHA)
 
 	entries, response, err := g.client.MergeTrains.AddMergeRequestToMergeTrain(
 		g.projectID,
