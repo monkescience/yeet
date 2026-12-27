@@ -225,7 +225,7 @@ func azureDevOpsDescriptorFromLegacySegments(host string, segments []string) (*r
 
 func azureDevOpsAPIHost(host string) string {
 	host = strings.TrimSpace(host)
-	if host == "" || strings.HasSuffix(strings.ToLower(host), azureDevOpsLegacyHostSuffix) {
+	if host == "" || isAzureDevOpsLegacyHost(host) {
 		return DefaultAzureDevOpsHost
 	}
 

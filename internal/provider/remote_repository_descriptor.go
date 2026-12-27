@@ -145,7 +145,6 @@ func mergeRepositoryCoordinates(base *repositoryDescriptor, override *repository
 
 func normalizeRepositoryDescriptor(repository *repositoryDescriptor) {
 	repository.Provider = strings.TrimSpace(repository.Provider)
-	repository.Host = strings.TrimSpace(repository.Host)
 	repository.APIURL = strings.TrimSpace(repository.APIURL)
 	repository.WebURL = strings.TrimSpace(repository.WebURL)
 	repository.Owner = strings.TrimSpace(repository.Owner)
@@ -270,7 +269,7 @@ func resolvedRepositoryFromDescriptor(repository *repositoryDescriptor) (resolve
 }
 
 func detectType(host string) (string, error) {
-	host = strings.ToLower(strings.TrimSpace(host))
+	host = lowerASCII(strings.TrimSpace(host))
 	if host == "" {
 		return "", fmt.Errorf("%w: empty host", ErrUnsupportedHost)
 	}
@@ -291,9 +290,20 @@ func detectType(host string) (string, error) {
 }
 
 func isAzureDevOpsHost(host string) bool {
-	host = strings.ToLower(strings.TrimSpace(host))
+	host = lowerASCII(strings.TrimSpace(host))
 
 	return host == DefaultAzureDevOpsHost ||
 		host == azureDevOpsSSHHost ||
-		strings.HasSuffix(host, azureDevOpsLegacyHostSuffix)
+		isAzureDevOpsLegacyHost(host)
+}
+
+func isAzureDevOpsLegacyHost(host string) bool {
+	host = lowerASCII(strings.TrimSpace(host))
+
+	org, ok := strings.CutSuffix(host, azureDevOpsLegacyHostSuffix)
+	if !ok {
+		return false
+	}
+
+	return isValidDNSLabel(org)
 }

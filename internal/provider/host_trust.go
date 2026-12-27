@@ -4,9 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
-	"unicode"
+)
+
+const (
+	maxDNSNameLength  = 253
+	maxDNSLabelLength = 63
+	decimalBase       = 10
+	portBitSize       = 16
 )
 
 var (
@@ -41,7 +49,7 @@ func validateProviderHostTrust(
 	repository *repositoryDescriptor,
 	getRemoteURL gitRemoteURLGetter,
 ) error {
-	host := strings.TrimSpace(repository.Host)
+	host := repository.Host
 
 	err := validateHostFormat(host)
 	if err != nil {
@@ -67,12 +75,12 @@ func validateProviderHostTrust(
 		}
 	}
 
-	if strings.EqualFold(providerURLEnvHost(repository.Provider), host) {
+	if matchesProviderURLEnvHost(repository.Provider, host) {
 		return nil
 	}
 
-	_, err = detectType(host)
-	if err == nil {
+	detectedProvider, err := detectType(host)
+	if err == nil && detectedProvider == repository.Provider {
 		return nil
 	}
 
@@ -84,7 +92,7 @@ func validateRemoteHostTrust(
 	repository *repositoryDescriptor,
 	getRemoteURL gitRemoteURLGetter,
 ) error {
-	host := strings.TrimSpace(repository.Host)
+	host := repository.Host
 
 	remoteURL, err := getRemoteURL(ctx, repository.Remote)
 	if err != nil {
@@ -120,7 +128,7 @@ func validateRemoteHostTrust(
 		return setup
 	}
 
-	if !strings.EqualFold(strings.TrimSpace(detected.Host), host) {
+	if lowerASCII(strings.TrimSpace(detected.Host)) != lowerASCII(host) {
 		setup := hostTrustError(
 			repository,
 			fmt.Errorf("%w: %q does not match git remote host %q", ErrUntrustedHost, host, detected.Host),
@@ -231,7 +239,7 @@ func validateConfiguredAPIHost(apiURL, repositoryHost string) (string, error) {
 
 	repositoryHostname := hostnameOf(repositoryHost)
 
-	if !strings.EqualFold(parsed.Hostname(), repositoryHostname) {
+	if lowerASCII(parsed.Hostname()) != lowerASCII(repositoryHostname) {
 		return parsed.Hostname(), fmt.Errorf(
 			"%w: configured api_url host %q does not match repository host %q",
 			ErrUntrustedHost,
@@ -248,25 +256,177 @@ func validateHostFormat(host string) error {
 		return fmt.Errorf("%w: host must not be empty", ErrInvalidHost)
 	}
 
-	for _, r := range host {
-		if r == '/' || r == '@' || unicode.IsSpace(r) || unicode.IsControl(r) {
-			return fmt.Errorf("%w: %q must be a bare hostname without scheme, credentials, or path", ErrInvalidHost, host)
-		}
+	if !isValidHostPort(host) {
+		return fmt.Errorf("%w: %q must be a hostname or hostname:port", ErrInvalidHost, host)
 	}
 
 	return nil
 }
 
-func providerURLEnvHost(providerType string) string {
+func isValidHostPort(host string) bool {
+	parsed, err := url.Parse("https://" + host)
+	if err != nil ||
+		parsed.Host != host ||
+		parsed.User != nil ||
+		parsed.Opaque != "" ||
+		parsed.Path != "" ||
+		parsed.RawPath != "" ||
+		parsed.RawQuery != "" ||
+		parsed.ForceQuery ||
+		parsed.Fragment != "" ||
+		parsed.RawFragment != "" {
+		return false
+	}
+
+	if strings.HasPrefix(host, "[") {
+		return isValidBracketedIPv6HostPort(host)
+	}
+
+	if strings.ContainsAny(host, "[]") {
+		return false
+	}
+
+	hostname, port, hasPort := strings.Cut(host, ":")
+	if hasPort && !isValidPort(port) {
+		return false
+	}
+
+	return isValidIPv4(hostname) || isValidDNSName(hostname)
+}
+
+func isValidBracketedIPv6HostPort(host string) bool {
+	literal, rest, found := strings.Cut(host[1:], "]")
+	if !found {
+		return false
+	}
+
+	addr, err := netip.ParseAddr(literal)
+	if err != nil || !addr.Is6() || addr.Zone() != "" {
+		return false
+	}
+
+	if rest == "" {
+		return true
+	}
+
+	port, hasColon := strings.CutPrefix(rest, ":")
+	if !hasColon {
+		return false
+	}
+
+	return isValidPort(port)
+}
+
+func isValidIPv4(hostname string) bool {
+	addr, err := netip.ParseAddr(hostname)
+
+	return err == nil && addr.Is4()
+}
+
+func isValidDNSName(hostname string) bool {
+	if hostname == "" || len(hostname) > maxDNSNameLength {
+		return false
+	}
+
+	var lastLabel string
+
+	for label := range strings.SplitSeq(hostname, ".") {
+		if !isValidDNSLabel(label) {
+			return false
+		}
+
+		lastLabel = label
+	}
+
+	return hasASCIILetter(lastLabel)
+}
+
+func isValidDNSLabel(label string) bool {
+	if label == "" || len(label) > maxDNSLabelLength {
+		return false
+	}
+
+	if !isASCIIAlnum(label[0]) || !isASCIIAlnum(label[len(label)-1]) {
+		return false
+	}
+
+	for i := range len(label) {
+		ch := label[i]
+		if !isASCIIAlnum(ch) && ch != '-' {
+			return false
+		}
+	}
+
+	return true
+}
+
+func isValidPort(port string) bool {
+	if port == "" || port[0] == '0' {
+		return false
+	}
+
+	for i := range len(port) {
+		if !isASCIIDigit(port[i]) {
+			return false
+		}
+	}
+
+	value, err := strconv.ParseUint(port, decimalBase, portBitSize)
+
+	return err == nil && value > 0
+}
+
+func isASCIIAlnum(ch byte) bool {
+	return isASCIILetter(ch) || isASCIIDigit(ch)
+}
+
+func isASCIILetter(ch byte) bool {
+	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+}
+
+func isASCIIDigit(ch byte) bool {
+	return ch >= '0' && ch <= '9'
+}
+
+func hasASCIILetter(value string) bool {
+	for i := range len(value) {
+		if isASCIILetter(value[i]) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func matchesProviderURLEnvHost(providerType, host string) bool {
 	spec, known := forgeSpecs[providerType]
 	if !known {
-		return ""
+		return false
 	}
 
-	parsed, err := url.Parse(spec.endpointOverride())
-	if err != nil {
-		return ""
+	override := spec.endpointOverride()
+	if override == "" {
+		return false
 	}
 
-	return parsed.Hostname()
+	parsed, err := url.Parse(override)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+
+	if lowerASCII(parsed.Host) == lowerASCII(host) {
+		return true
+	}
+
+	return !hostHasPort(host) && lowerASCII(parsed.Hostname()) == lowerASCII(hostnameOf(host))
+}
+
+func hostHasPort(host string) bool {
+	if strings.HasPrefix(host, "[") {
+		_, rest, found := strings.Cut(host[1:], "]")
+
+		return found && strings.HasPrefix(rest, ":")
+	}
+
+	return strings.Contains(host, ":")
 }

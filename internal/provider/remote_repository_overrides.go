@@ -194,7 +194,7 @@ func repositoryFromConfig(cfg *config.Config) *repositoryDescriptor {
 			break
 		}
 
-		descriptor.Host = strings.TrimSpace(cfg.Repository.GitHub.Host)
+		descriptor.Host = cfg.Repository.GitHub.Host
 		descriptor.APIURL = strings.TrimSpace(cfg.Repository.GitHub.APIURL)
 		descriptor.WebURL = strings.TrimSpace(cfg.Repository.GitHub.WebURL)
 		descriptor.Owner = strings.TrimSpace(cfg.Repository.GitHub.Owner)
@@ -205,7 +205,7 @@ func repositoryFromConfig(cfg *config.Config) *repositoryDescriptor {
 			break
 		}
 
-		descriptor.Host = strings.TrimSpace(cfg.Repository.GitLab.Host)
+		descriptor.Host = cfg.Repository.GitLab.Host
 		descriptor.APIURL = strings.TrimSpace(cfg.Repository.GitLab.APIURL)
 		descriptor.WebURL = strings.TrimSpace(cfg.Repository.GitLab.WebURL)
 		descriptor.Project = strings.TrimSpace(cfg.Repository.GitLab.Project)
@@ -214,7 +214,7 @@ func repositoryFromConfig(cfg *config.Config) *repositoryDescriptor {
 			break
 		}
 
-		descriptor.Host = strings.TrimSpace(cfg.Repository.AzureDevOps.Host)
+		descriptor.Host = cfg.Repository.AzureDevOps.Host
 		descriptor.APIURL = strings.TrimSpace(cfg.Repository.AzureDevOps.APIURL)
 		descriptor.WebURL = strings.TrimSpace(cfg.Repository.AzureDevOps.WebURL)
 		descriptor.Organization = strings.TrimSpace(cfg.Repository.AzureDevOps.Organization)

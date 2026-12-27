@@ -59,12 +59,11 @@ func TestValidateHostFormat(t *testing.T) {
 		// when: validating its format
 		err := validateHostFormat(host)
 
-		// then: the host is rejected as not bare
+		// then: the host is rejected as invalid
 		testastic.ErrorIs(t, err, ErrInvalidHost)
 		testastic.Equal(
 			t,
-			"invalid provider host: \"https://gitlab.company.com\" must be a bare hostname without "+
-				"scheme, credentials, or path",
+			"invalid provider host: \"https://gitlab.company.com\" must be a hostname or hostname:port",
 			err.Error(),
 		)
 	})
@@ -78,12 +77,11 @@ func TestValidateHostFormat(t *testing.T) {
 		// when: validating its format
 		err := validateHostFormat(host)
 
-		// then: the host is rejected as not bare
+		// then: the host is rejected as invalid
 		testastic.ErrorIs(t, err, ErrInvalidHost)
 		testastic.Equal(
 			t,
-			"invalid provider host: \"attacker@gitlab.company.com\" must be a bare hostname without "+
-				"scheme, credentials, or path",
+			"invalid provider host: \"attacker@gitlab.company.com\" must be a hostname or hostname:port",
 			err.Error(),
 		)
 	})
@@ -97,12 +95,11 @@ func TestValidateHostFormat(t *testing.T) {
 		// when: validating its format
 		err := validateHostFormat(host)
 
-		// then: the host is rejected as not bare
+		// then: the host is rejected as invalid
 		testastic.ErrorIs(t, err, ErrInvalidHost)
 		testastic.Equal(
 			t,
-			"invalid provider host: \"gitlab.company.com/api/v4\" must be a bare hostname without "+
-				"scheme, credentials, or path",
+			"invalid provider host: \"gitlab.company.com/api/v4\" must be a hostname or hostname:port",
 			err.Error(),
 		)
 	})
@@ -116,12 +113,11 @@ func TestValidateHostFormat(t *testing.T) {
 		// when: validating its format
 		err := validateHostFormat(host)
 
-		// then: the host is rejected as not bare
+		// then: the host is rejected as invalid
 		testastic.ErrorIs(t, err, ErrInvalidHost)
 		testastic.Equal(
 			t,
-			"invalid provider host: \"gitlab company.com\" must be a bare hostname without "+
-				"scheme, credentials, or path",
+			"invalid provider host: \"gitlab company.com\" must be a hostname or hostname:port",
 			err.Error(),
 		)
 	})
@@ -135,9 +131,116 @@ func TestValidateHostFormat(t *testing.T) {
 		// when: validating its format
 		err := validateHostFormat(host)
 
-		// then: the host is rejected as not bare
+		// then: the host is rejected as invalid
 		testastic.ErrorIs(t, err, ErrInvalidHost)
 	})
+
+	validHosts := []struct {
+		name string
+		host string
+	}{
+		{name: "single label hostname", host: "localhost"},
+		{name: "hostname with port", host: "gitlab.company.com:8443"},
+		{name: "hostname with minimum port", host: "github.example:1"},
+		{name: "hostname with maximum port", host: "github.example:65535"},
+		{name: "uppercase hostname", host: "GITLAB.COMPANY.COM"},
+		{name: "punycode hostname", host: "xn--bcher-kva.example"},
+		{name: "numeric leading label", host: "123.example.com"},
+		{name: "ipv4 address", host: "127.0.0.1"},
+		{name: "ipv4 address with port", host: "127.0.0.1:8443"},
+		{name: "bracketed ipv6 address", host: "[::1]"},
+		{name: "bracketed ipv6 address with port", host: "[::1]:8443"},
+		{name: "bracketed full ipv6 with port", host: "[2001:db8::1]:443"},
+	}
+
+	for _, tc := range validHosts {
+		t.Run("accepts "+tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a valid host or host:port value
+			host := tc.host
+
+			// when: validating its format
+			err := validateHostFormat(host)
+
+			// then: the host is accepted
+			testastic.NoError(t, err)
+		})
+	}
+
+	invalidHosts := []struct {
+		name string
+		host string
+	}{
+		{name: "query suffix bypass", host: "evil.example?.visualstudio.com"},
+		{name: "trailing query", host: "evil.example?"},
+		{name: "ipv4 port with query suffix", host: "127.0.0.1:8443?.visualstudio.com"},
+		{name: "ipv6 port with query suffix", host: "[::1]:8443?.visualstudio.com"},
+		{name: "fragment suffix bypass", host: "evil.example#.visualstudio.com"},
+		{name: "trailing fragment", host: "evil.example#"},
+		{name: "ipv4 port with fragment suffix", host: "127.0.0.1:8443#.visualstudio.com"},
+		{name: "backslash separator", host: `evil.example\.visualstudio.com`},
+		{name: "percent-encoded slash", host: "evil.example%2f.visualstudio.com"},
+		{name: "percent-encoded query", host: "evil.example%3f.visualstudio.com"},
+		{name: "exclamation mark", host: "evil!example.com"},
+		{name: "underscore label", host: "evil_host.example"},
+		{name: "semicolon", host: "evil;example.com"},
+		{name: "leading whitespace", host: " gitlab.company.com"},
+		{name: "trailing whitespace", host: "gitlab.company.com "},
+		{name: "trailing newline", host: "gitlab.company.com\n"},
+		{name: "empty port", host: "gitlab.company.com:"},
+		{name: "port without hostname", host: ":8443"},
+		{name: "port zero", host: "gitlab.company.com:0"},
+		{name: "leading zero port", host: "gitlab.company.com:0443"},
+		{name: "port above 65535", host: "gitlab.company.com:65536"},
+		{name: "non-numeric port", host: "gitlab.company.com:https"},
+		{name: "multiple ports", host: "gitlab.company.com:443:8443"},
+		{name: "leading dot", host: ".visualstudio.com"},
+		{name: "trailing dot", host: "github.com."},
+		{name: "empty label", host: "github..com"},
+		{name: "leading hyphen label", host: "-evil.example"},
+		{name: "trailing hyphen label", host: "evil-.example"},
+		{name: "non-canonical octal ipv4", host: "0177.0.0.1"},
+		{name: "numeric only host", host: "2130706433"},
+		{name: "unbracketed ipv6", host: "::1"},
+		{name: "bracketed ipv4", host: "[127.0.0.1]"},
+		{name: "bracketed ipv6 empty port", host: "[::1]:"},
+		{name: "bracketed ipv6 port zero", host: "[::1]:0"},
+		{name: "bracketed ipv6 port overflow", host: "[::1]:65536"},
+		{name: "bracketed ipv6 trailing garbage", host: "[::1]extra"},
+		{name: "bracketed ipv6 zone id", host: "[fe80::1%25eth0]"},
+		{name: "bracketed non-ip", host: "[not-ipv6]"},
+		{name: "stray closing bracket", host: "evil].example"},
+		{name: "stray opening bracket", host: "evil[.example"},
+		{name: "non-ascii unicode dot", host: "evil\u3002example"},
+		{
+			name: "label longer than 63 bytes",
+			host: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+		},
+		{
+			name: "hostname longer than 253 bytes",
+			host: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa." +
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa." +
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa." +
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa." +
+				"aaaaaaaaaaa.com",
+		},
+	}
+
+	for _, tc := range invalidHosts {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a malformed host value
+			host := tc.host
+
+			// when: validating its format
+			err := validateHostFormat(host)
+
+			// then: the malformed host is rejected
+			testastic.ErrorIs(t, err, ErrInvalidHost)
+		})
+	}
 }
 
 func TestResolveRepositoryHostTrust(t *testing.T) {
@@ -230,8 +333,7 @@ func TestResolveRepositoryHostTrust(t *testing.T) {
 		testastic.Error(t, err)
 		testastic.Equal(
 			t,
-			"invalid provider host: \"github.com@evil.example\" must be a bare hostname without scheme, "+
-				"credentials, or path",
+			"invalid provider host: \"github.com@evil.example\" must be a hostname or hostname:port",
 			err.Error(),
 		)
 	})
@@ -691,4 +793,223 @@ func TestResolveRepositoryDefaultedHostHonorsProviderURLEnv(t *testing.T) {
 	// then: the operator-controlled endpoint is trusted without consulting the remote
 	testastic.NoError(t, err)
 	testastic.Equal(t, DefaultGitLabHost, repository.Host)
+}
+
+func TestResolveRepositoryStrictHostValidation(t *testing.T) {
+	t.Parallel()
+
+	providerConfigs := []struct {
+		name      string
+		configFor func(host string) *config.Config
+		remoteFor func(host string) string
+	}{
+		{
+			name:      "github",
+			configFor: githubTrustConfig,
+			remoteFor: func(host string) string {
+				return "https://" + host + "/platform/yeet.git"
+			},
+		},
+		{
+			name: "gitlab",
+			configFor: func(host string) *config.Config {
+				cfg := config.Default()
+				cfg.Provider = config.ProviderGitLab
+				cfg.Repository.GitLab = &config.GitLabRepositoryConfig{
+					Host:    host,
+					Project: "group/service",
+				}
+
+				return cfg
+			},
+			remoteFor: func(host string) string {
+				return "https://" + host + "/group/service.git"
+			},
+		},
+		{
+			name: "azuredevops",
+			configFor: func(host string) *config.Config {
+				cfg := config.Default()
+				cfg.Provider = config.ProviderAzureDevOps
+				cfg.Repository.AzureDevOps = &config.AzureDevOpsRepositoryConfig{
+					Host:         host,
+					Organization: "contoso",
+					Project:      "platform",
+					Repo:         "yeet",
+				}
+
+				return cfg
+			},
+			remoteFor: func(host string) string {
+				return "https://" + host + "/contoso/platform/_git/yeet"
+			},
+		},
+	}
+
+	malformedHosts := []struct {
+		name string
+		host string
+	}{
+		{name: "query suffix", host: "evil.example?.visualstudio.com"},
+		{name: "fragment suffix", host: "evil.example#.visualstudio.com"},
+		{name: "backslash suffix", host: `evil.example\.visualstudio.com`},
+		{name: "percent suffix", host: "evil.example%2f.visualstudio.com"},
+		{name: "surrounding whitespace", host: " forge.company.com "},
+		{name: "invalid port zero", host: "forge.company.com:0"},
+		{name: "invalid port overflow", host: "forge.company.com:65536"},
+	}
+
+	for _, p := range providerConfigs {
+		for _, source := range []string{"config", "override"} {
+			for _, tc := range malformedHosts {
+				t.Run(p.name+"/"+source+"/rejects "+tc.name, func(t *testing.T) {
+					t.Parallel()
+
+					// given: a malformed host supplied via config or override
+					var (
+						cfg       *config.Config
+						overrides RepositoryOverrides
+					)
+
+					if source == "config" {
+						cfg = p.configFor(tc.host)
+					} else {
+						cfg = p.configFor("")
+						host := tc.host
+						overrides = RepositoryOverrides{Host: &host}
+					}
+
+					// when: resolving the repository
+					_, err := resolveRepository(
+						t.Context(),
+						cfg,
+						func(context.Context, string) (string, error) {
+							return "", errors.New("git remote lookup should not run for a malformed host")
+						},
+						overrides,
+					)
+
+					// then: host validation fails before any remote lookup
+					testastic.ErrorIs(t, err, ErrInvalidHost)
+				})
+			}
+
+			t.Run(p.name+"/"+source+"/accepts valid host with port matching remote", func(t *testing.T) {
+				t.Parallel()
+
+				// given: a custom host with a valid port matching the repository remote
+				const hostWithPort = "forge.company.com:8443"
+
+				var (
+					cfg       *config.Config
+					overrides RepositoryOverrides
+				)
+
+				if source == "config" {
+					cfg = p.configFor(hostWithPort)
+				} else {
+					cfg = p.configFor("")
+					host := hostWithPort
+					overrides = RepositoryOverrides{Host: &host}
+				}
+
+				// when: resolving against a matching remote on the same port
+				repository, err := resolveRepository(
+					t.Context(),
+					cfg,
+					func(context.Context, string) (string, error) {
+						return p.remoteFor(hostWithPort), nil
+					},
+					overrides,
+				)
+
+				// then: the host and port are accepted
+				testastic.NoError(t, err)
+				testastic.Equal(t, hostWithPort, repository.Host)
+			})
+		}
+
+		t.Run(p.name+"/rejects mismatched port against remote", func(t *testing.T) {
+			t.Parallel()
+
+			// given: a valid host:port whose port differs from the git remote
+			cfg := p.configFor("forge.company.com:8443")
+
+			// when: resolving against a remote on another port
+			_, err := resolveRepository(
+				t.Context(),
+				cfg,
+				func(context.Context, string) (string, error) {
+					return p.remoteFor("forge.company.com:9443"), nil
+				},
+				RepositoryOverrides{},
+			)
+
+			// then: the mismatched port is rejected as untrusted
+			testastic.ErrorIs(t, err, ErrUntrustedHost)
+		})
+	}
+
+	t.Run("rejects another provider public host for github", func(t *testing.T) {
+		t.Parallel()
+
+		// given: a github config naming a legacy azure devops host while the remote is on github.com
+		cfg := githubTrustConfig("contoso.visualstudio.com")
+
+		// when: resolving the repository
+		_, err := resolveRepository(
+			t.Context(),
+			cfg,
+			func(context.Context, string) (string, error) {
+				return "https://github.com/platform/yeet.git", nil
+			},
+			RepositoryOverrides{},
+		)
+
+		// then: another provider's public host is not auto-trusted for github
+		testastic.ErrorIs(t, err, ErrUntrustedHost)
+	})
+}
+
+func TestResolveRepositoryHostTrustHonorsProviderURLEnvWithPort(t *testing.T) {
+	t.Run("trusts exact host and port matching GITHUB_URL", func(t *testing.T) {
+		// given: an operator-set GITHUB_URL with an explicit port and matching configured host:port
+		t.Setenv(githubURLEnv, "https://github.company.com:8443/api/v3/")
+
+		cfg := githubTrustConfig("github.company.com:8443")
+
+		// when: resolving with a remote on another host
+		repository, err := resolveRepository(
+			t.Context(),
+			cfg,
+			func(context.Context, string) (string, error) {
+				return "https://github.com/platform/yeet.git", nil
+			},
+			RepositoryOverrides{},
+		)
+
+		// then: the matching host:port is trusted
+		testastic.NoError(t, err)
+		testastic.Equal(t, "github.company.com:8443", repository.Host)
+	})
+
+	t.Run("rejects configured host on a different port than GITHUB_URL", func(t *testing.T) {
+		// given: an operator-set GITHUB_URL on one port and a configured host on another port
+		t.Setenv(githubURLEnv, "https://github.company.com:8443/api/v3/")
+
+		cfg := githubTrustConfig("github.company.com:9443")
+
+		// when: resolving with a remote on github.com
+		_, err := resolveRepository(
+			t.Context(),
+			cfg,
+			func(context.Context, string) (string, error) {
+				return "https://github.com/platform/yeet.git", nil
+			},
+			RepositoryOverrides{},
+		)
+
+		// then: the mismatched port is not trusted by GITHUB_URL
+		testastic.ErrorIs(t, err, ErrUntrustedHost)
+	})
 }
