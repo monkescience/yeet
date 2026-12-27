@@ -518,6 +518,10 @@ func describeReleaseTarget(d *diagnostic, failure *release.Failure) bool {
 		described = true
 	}
 
+	if describeSymlinkFile(d, failure) {
+		return true
+	}
+
 	file, ok := errors.AsType[*release.VersionFileError](failure)
 	if !ok {
 		return described
@@ -616,6 +620,32 @@ func describeFileConflict(d *diagnostic, failure *release.Failure) bool {
 	}
 
 	d.hint = conflict.Hint
+
+	return true
+}
+
+func describeSymlinkFile(d *diagnostic, failure error) bool {
+	symlink, ok := errors.AsType[*release.SymlinkFileError](failure)
+	if !ok {
+		return false
+	}
+
+	switch symlink.Role {
+	case release.FileRoleChangelog:
+		d.message = "changelog file is a symlink"
+	case release.FileRoleVersionFile:
+		d.message = "version file is a symlink"
+	default:
+		d.message = "release file is a symlink"
+	}
+
+	d.attrs = appendNonempty(
+		d.attrs,
+		slog.String("target", symlink.Target),
+		logattr.FilePath(symlink.Path),
+		slog.String("link_target", symlink.LinkTarget),
+	)
+	d.hint = "configure the real file instead of the symlink"
 
 	return true
 }

@@ -1,0 +1,1 @@
+ERROR version file is a symlink target=default file_path=VERSION.txt link_target=meta/VERSION.txt hint="configure the real file instead of the symlink"

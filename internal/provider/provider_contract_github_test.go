@@ -1789,6 +1789,45 @@ func TestGitHubGetFileLargeBlobFallback(t *testing.T) {
 	})
 }
 
+func TestGitHubGetFileSymlink(t *testing.T) {
+	t.Parallel()
+
+	t.Run("refuses a symlink returned by the contents API", func(t *testing.T) {
+		t.Parallel()
+
+		// given: GitHub Contents API returning a symlink entry with its link target
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/contents/CHANGELOG.md" {
+				writeJSON(t, w, map[string]any{
+					"type":   "symlink",
+					"path":   "CHANGELOG.md",
+					"target": "docs/CHANGELOG.md",
+				})
+
+				return
+			}
+
+			fatalUnexpectedProviderRequest(t, "GitHub", r)
+		}))
+
+		p := newGitHubContractProvider(t, server)
+
+		// when: reading the symlinked file
+		_, err := p.GetFile(t.Context(), providerContractBaseBranch, "CHANGELOG.md")
+
+		// then: GetFile refuses the symlink and reports both the configured path and link target
+		testastic.ErrorIs(t, err, forge.ErrFileSymlink)
+
+		symlinkErr, ok := errors.AsType[*forge.FileSymlinkError](err)
+		testastic.True(t, ok)
+
+		if ok {
+			testastic.Equal(t, "CHANGELOG.md", symlinkErr.Path)
+			testastic.Equal(t, "docs/CHANGELOG.md", symlinkErr.Target)
+		}
+	})
+}
+
 func TestGitHubPathEscaping(t *testing.T) {
 	t.Parallel()
 

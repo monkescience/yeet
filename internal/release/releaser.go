@@ -181,6 +181,11 @@ func (r *releaser) releaseTargets(ctx context.Context, dryRun bool, selection re
 		return nil, operationFailed("plan release units", err)
 	}
 
+	err = r.validateReleaseFiles(ctx, units)
+	if err != nil {
+		return r.resultForFinalizationError(finalization), operationFailed("validate release files", err)
+	}
+
 	applied, err := r.lifecycle.apply(ctx, units)
 	if err != nil && len(applied.units) == 0 {
 		return nil, err
@@ -218,6 +223,11 @@ func (r *releaser) releaseDryRun(
 		return nil, operationFailed("plan release units", err)
 	}
 
+	err = r.validateReleaseFiles(ctx, units)
+	if err != nil {
+		return nil, operationFailed("validate release files", err)
+	}
+
 	preview, err := r.lifecycle.preview(ctx, units)
 	if err != nil {
 		return nil, operationFailed("render release", err)
@@ -227,6 +237,76 @@ func (r *releaser) releaseDryRun(
 	result.PendingTags = pendingTags
 
 	return result, nil
+}
+
+func (r *releaser) validateReleaseFiles(ctx context.Context, units []releaseUnit) error {
+	errs := make([]error, 0)
+
+	for _, unit := range units {
+		unitErr := r.validateUnitReleaseFiles(ctx, unit)
+		if unitErr != nil {
+			errs = append(errs, r.lifecycle.unitError(unit.ID, "file preflight", unitErr))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func (r *releaser) validateUnitReleaseFiles(ctx context.Context, unit releaseUnit) error {
+	errs := make([]error, 0)
+	seen := make(map[string]struct{})
+
+	for _, plan := range unit.Plans {
+		target, exists := r.core.targets[plan.ID]
+		if !exists {
+			errs = append(errs, unknownTargetError(plan.ID, ""))
+
+			continue
+		}
+
+		err := r.validateReleaseFile(ctx, seen, FileRoleChangelog, target.ID, target.Changelog.File)
+		if err != nil {
+			errs = append(errs, err)
+		}
+
+		for _, versionFile := range target.VersionFiles {
+			err = r.validateReleaseFile(ctx, seen, FileRoleVersionFile, target.ID, versionFile.Path)
+			if err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func (r *releaser) validateReleaseFile(
+	ctx context.Context,
+	seen map[string]struct{},
+	role FileRole,
+	targetID, path string,
+) error {
+	if _, checked := seen[path]; checked {
+		return nil
+	}
+
+	seen[path] = struct{}{}
+
+	_, err := r.source.GetFile(ctx, path)
+	if err == nil || errors.Is(err, forge.ErrFileNotFound) {
+		return nil
+	}
+
+	symlinkErr := symlinkFileError(role, targetID, err)
+	if symlinkErr != nil {
+		return symlinkErr
+	}
+
+	if role == FileRoleVersionFile {
+		return &VersionFileError{Target: targetID, Path: path, cause: fmt.Errorf("get version file %s: %w", path, err)}
+	}
+
+	return operationFailed("read changelog", fmt.Errorf("get changelog file %s: %w", path, err))
 }
 
 func (r *releaser) resultForBatches(

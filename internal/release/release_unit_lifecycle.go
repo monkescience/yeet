@@ -931,7 +931,7 @@ func (l *releaseUnitLifecycle) preserveTargetChangelogEdits(
 ) (changelogEdits, bool, error) {
 	existingChangelog, err := l.releaseBranchChangelog(ctx, branch, changelogFile)
 	if err != nil {
-		if errors.Is(err, forge.ErrFileNotFound) {
+		if errors.Is(err, forge.ErrFileNotFound) || errors.Is(err, forge.ErrFileSymlink) {
 			return changelogEdits{}, false, nil
 		}
 

@@ -1,0 +1,1 @@
+ERROR changelog file is a symlink unit=target:web phase="file preflight" target=web file_path=web/CHANGELOG.md link_target=../docs/web-changelog.md hint="configure the real file instead of the symlink"

@@ -97,6 +97,11 @@ func (u *releaseBranchUpdater) updateVersionFiles(
 
 		content, exists, fileErr := u.versionFileContent(ctx, files, versionFile.Path)
 		if fileErr != nil {
+			symlinkErr := symlinkFileError(FileRoleVersionFile, target.ID, fileErr)
+			if symlinkErr != nil {
+				return symlinkErr
+			}
+
 			return &VersionFileError{Target: target.ID, Path: versionFile.Path, cause: fileErr}
 		}
 
@@ -174,6 +179,11 @@ func (u *releaseBranchUpdater) releaseChangelogFileContent(
 	if err != nil {
 		if errors.Is(err, forge.ErrFileNotFound) {
 			return forge.FileUpdate{Content: changelog.PrependEntry("", changelogEntry)}, nil
+		}
+
+		symlinkErr := symlinkFileError(FileRoleChangelog, target.ID, err)
+		if symlinkErr != nil {
+			return forge.FileUpdate{}, symlinkErr
 		}
 
 		return forge.FileUpdate{}, operationFailed("read changelog",

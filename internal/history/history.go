@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/filemode"
 	"github.com/go-git/go-git/v6/plumbing/object"
 	"github.com/monkescience/yeet/internal/forge"
 	"github.com/monkescience/yeet/internal/gitrepo"
@@ -156,6 +157,10 @@ func (s *Source) GetFile(ctx context.Context, path string) (string, error) {
 	content, err := file.Contents()
 	if err != nil {
 		return "", fmt.Errorf("read local file %q: %w", path, err)
+	}
+
+	if file.Mode == filemode.Symlink {
+		return "", &forge.FileSymlinkError{Path: path, Target: content}
 	}
 
 	return content, nil

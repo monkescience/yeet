@@ -135,6 +135,7 @@ var (
 	ErrNoPR                    = errors.New("no release PR found")
 	ErrReleasePRNotOpen        = errors.New("release PR is no longer open")
 	ErrFileNotFound            = errors.New("file not found")
+	ErrFileSymlink             = errors.New("file is a symlink")
 	ErrEmptyCommitSHA          = errors.New("empty commit SHA")
 	ErrInvalidCommitSHA        = errors.New("ref is not a commit SHA")
 	ErrEmptyTagName            = errors.New("empty tag name")
@@ -308,4 +309,29 @@ func (e *AutoMergeUnsupportedError) Error() string {
 
 func (e *AutoMergeUnsupportedError) Unwrap() error {
 	return ErrAutoMergeUnsupported
+}
+
+type FileSymlinkError struct {
+	Path   string
+	Target string
+}
+
+func (e *FileSymlinkError) Error() string {
+	path := strings.TrimSpace(e.Path)
+	target := strings.TrimSpace(e.Target)
+
+	switch {
+	case path == "" && target == "":
+		return ErrFileSymlink.Error()
+	case target == "":
+		return fmt.Sprintf("%s: %q, configure the real file instead", ErrFileSymlink, path)
+	case path == "":
+		return fmt.Sprintf("%s -> %q, configure the real file instead", ErrFileSymlink, target)
+	default:
+		return fmt.Sprintf("%s: %q points to %q, configure the real file instead", ErrFileSymlink, path, target)
+	}
+}
+
+func (e *FileSymlinkError) Unwrap() error {
+	return ErrFileSymlink
 }

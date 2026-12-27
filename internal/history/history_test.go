@@ -92,6 +92,18 @@ func (f *repoFixture) writeFile(path, content string) {
 	testastic.NoError(f.t, err)
 }
 
+func (f *repoFixture) writeSymlink(path, target string) {
+	f.t.Helper()
+
+	fullPath := filepath.Join(f.dir, path)
+
+	err := os.MkdirAll(filepath.Dir(fullPath), 0o750)
+	testastic.NoError(f.t, err)
+
+	err = os.Symlink(target, fullPath)
+	testastic.NoError(f.t, err)
+}
+
 func (f *repoFixture) removeFile(path string) {
 	f.t.Helper()
 
@@ -1066,5 +1078,30 @@ func TestSourceGetFile(t *testing.T) {
 
 		// then: callers receive the shared missing-file sentinel
 		testastic.ErrorIs(t, err, forge.ErrFileNotFound)
+	})
+
+	t.Run("refuses a committed symlink and names its link target", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an eligible checkout where CHANGELOG.md is a symlink to docs/CHANGELOG.md
+		fx := newRepoFixture(t)
+		fx.writeFile("docs/CHANGELOG.md", "# Changelog\n")
+		fx.writeSymlink("CHANGELOG.md", "docs/CHANGELOG.md")
+		fx.commit("feat: symlink changelog", nil)
+		source, _ := fx.source()
+
+		// when: the symlinked base branch file is read
+		_, err := source.GetFile(t.Context(), "CHANGELOG.md")
+
+		// then: GetFile refuses the symlink and reports both the configured path and link target
+		testastic.ErrorIs(t, err, forge.ErrFileSymlink)
+
+		symlinkErr, ok := errors.AsType[*forge.FileSymlinkError](err)
+		testastic.True(t, ok)
+
+		if ok {
+			testastic.Equal(t, "CHANGELOG.md", symlinkErr.Path)
+			testastic.Equal(t, "docs/CHANGELOG.md", symlinkErr.Target)
+		}
 	})
 }

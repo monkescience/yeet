@@ -302,4 +302,54 @@ func TestPreserveTargetChangelogEdits(t *testing.T) {
 		testastic.NotContains(t, changelog.Render(edits.Entry), "### api")
 		testastic.NotContains(t, changelog.Render(edits.PREntry), "### api")
 	})
+
+	t.Run("skips obsolete release-branch symlink when refreshing against newly configured real file", func(t *testing.T) {
+		t.Parallel()
+
+		// given: an open release PR whose manifest points at an obsolete symlinked changelog on the release branch
+		// while the repository config now points at the real changelog file on main
+		cfg := config.Default()
+		cfg.Changelog.File = "docs/CHANGELOG.md"
+
+		manifestBody, err := releaseManifestMarker(releaseManifest{
+			BaseBranch: cfg.Branch,
+			Targets: []releaseManifestEntry{{
+				ID:            "default",
+				Type:          string(config.TargetTypePath),
+				Tag:           "v0.1.0",
+				ChangelogFile: "CHANGELOG.md",
+			}},
+		})
+		testastic.NoError(t, err)
+
+		stub := newProviderStub()
+		stub.files[providerFileKey(cfg.Branch, "docs/CHANGELOG.md")] = "# Changelog\n"
+		stub.fileErrors = map[string]error{
+			providerFileKey("yeet/release-main", "CHANGELOG.md"): &forge.FileSymlinkError{
+				Path:   "CHANGELOG.md",
+				Target: "# Changelog\n",
+			},
+		}
+		stub.openPending = []*forge.PullRequest{{
+			Number: 7,
+			URL:    "https://example.com/pr/7",
+			Branch: "yeet/release-main",
+			Body:   manifestBody,
+		}}
+		stub.commits = []history.CommitEntry{{
+			Hash:    "abcdef1234567890",
+			Message: "feat: add a thing",
+		}}
+
+		r := newTestReleaser(t, cfg, stub)
+
+		// when: refreshing the open release PR after switching config to the real changelog file
+		_, err = r.Release(t.Context(), false)
+
+		// then: yeet skips the obsolete release-branch symlink and rebuilds the branch using docs/CHANGELOG.md
+		testastic.NoError(t, err)
+		testastic.Equal(t, 1, stub.updateFilesCalls)
+		testastic.Equal(t, 1, stub.updatePRCalls)
+		testastic.Contains(t, stub.files[providerFileKey("yeet/release-main", "docs/CHANGELOG.md")], "add a thing")
+	})
 }

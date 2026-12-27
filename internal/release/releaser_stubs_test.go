@@ -560,8 +560,9 @@ func (s *releasePRStub) MaxPRBodyLength() int {
 }
 
 type releaseFileStub struct {
-	files   map[string]string
-	updates []fileUpdate
+	files      map[string]string
+	fileErrors map[string]error
+	updates    []fileUpdate
 
 	updateFilesCalls    int
 	updateFilesMessages []string
@@ -575,6 +576,10 @@ type releaseFileStub struct {
 func (s *releaseFileStub) GetFile(_ context.Context, branch, path string) (string, error) {
 	s.getFileCalls++
 	s.getFileCallsByKey[providerFileKey(branch, path)]++
+
+	if err, exists := s.fileErrors[providerFileKey(branch, path)]; exists {
+		return "", err
+	}
 
 	content, exists := s.files[providerFileKey(branch, path)]
 	if !exists {

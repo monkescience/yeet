@@ -45,6 +45,40 @@ func (e *VersionFileError) Error() string { return e.cause.Error() }
 
 func (e *VersionFileError) Unwrap() error { return e.cause }
 
+type FileRole string
+
+const (
+	FileRoleChangelog   FileRole = "changelog"
+	FileRoleVersionFile FileRole = "version_file"
+)
+
+type SymlinkFileError struct {
+	Role       FileRole
+	Target     string
+	Path       string
+	LinkTarget string
+	cause      error
+}
+
+func (e *SymlinkFileError) Error() string { return e.cause.Error() }
+
+func (e *SymlinkFileError) Unwrap() error { return e.cause }
+
+func symlinkFileError(role FileRole, target string, err error) error {
+	symlink, ok := errors.AsType[*forge.FileSymlinkError](err)
+	if !ok {
+		return nil
+	}
+
+	return &SymlinkFileError{
+		Role:       role,
+		Target:     target,
+		Path:       symlink.Path,
+		LinkTarget: symlink.Target,
+		cause:      err,
+	}
+}
+
 type CommitOverrideError struct {
 	Commit        string
 	Problem       string

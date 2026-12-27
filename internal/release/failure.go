@@ -174,6 +174,7 @@ func isSemanticFailure(err error) bool {
 		*provider.MergeNotFinalizedError,
 		*SelectionError,
 		*VersionFileError,
+		*SymlinkFileError,
 		*CommitOverrideError,
 		*FileConflictError,
 		*PendingReleaseError,

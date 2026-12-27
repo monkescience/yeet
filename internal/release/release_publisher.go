@@ -358,6 +358,11 @@ func (p *releasePublisher) releaseNotesFromChangelog(
 	changelogBody, err := p.changelogs.get(r.run.baseBranch, changelogFile, func() (string, error) {
 		content, getErr := p.source.GetFile(ctx, changelogFile)
 		if getErr != nil {
+			symlinkErr := symlinkFileError(FileRoleChangelog, "", getErr)
+			if symlinkErr != nil {
+				return "", symlinkErr
+			}
+
 			return "", operationFailed("read changelog", fmt.Errorf("get changelog file %s: %w", changelogFile, getErr))
 		}
 

@@ -1,6 +1,7 @@
 package fixture
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,10 +32,11 @@ func WriteRepo(t *testing.T, remoteURL string) string {
 }
 
 type RepoCommit struct {
-	Message string
-	Files   map[string]string
-	Tag     string
-	Branch  string
+	Message  string
+	Files    map[string]string
+	Symlinks map[string]string
+	Tag      string
+	Branch   string
 }
 
 func WriteRepoWithHistory(t *testing.T, remoteURL, branch string, commits []RepoCommit) (string, []string) {
@@ -70,11 +72,11 @@ func WriteRepoWithHistory(t *testing.T, remoteURL, branch string, commits []Repo
 		}
 
 		files := commit.Files
-		if len(files) == 0 {
+		if len(files) == 0 && len(commit.Symlinks) == 0 {
 			files = map[string]string{"history.txt": commit.Message + "\n"}
 		}
 
-		hash := commitFiles(t, dir, worktree, files, commit.Message, clock)
+		hash := commitFiles(t, dir, worktree, files, commit.Symlinks, commit.Message, clock)
 		shas = append(shas, hash.String())
 		clock = clock.Add(time.Minute)
 
@@ -110,6 +112,7 @@ func commitFiles(
 	dir string,
 	worktree *git.Worktree,
 	files map[string]string,
+	symlinks map[string]string,
 	message string,
 	when time.Time,
 ) plumbing.Hash {
@@ -126,6 +129,24 @@ func commitFiles(
 		testastic.NoError(t, err)
 
 		err = os.WriteFile(fullPath, []byte(content), filePerm)
+		testastic.NoError(t, err)
+
+		_, err = worktree.Add(path)
+		testastic.NoError(t, err)
+	}
+
+	for path, target := range symlinks {
+		fullPath := filepath.Join(dir, path)
+
+		err := os.MkdirAll(filepath.Dir(fullPath), dirPerm)
+		testastic.NoError(t, err)
+
+		err = os.Remove(fullPath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			testastic.NoError(t, err)
+		}
+
+		err = os.Symlink(target, fullPath)
 		testastic.NoError(t, err)
 
 		_, err = worktree.Add(path)

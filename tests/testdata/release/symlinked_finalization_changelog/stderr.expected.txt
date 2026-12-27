@@ -1,0 +1,1 @@
+ERROR changelog file is a symlink file_path=CHANGELOG.md link_target=docs/CHANGELOG.md hint="configure the real file instead of the symlink"

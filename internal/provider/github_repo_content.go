@@ -46,6 +46,10 @@ func (g *GitHub) GetFile(ctx context.Context, branch, path string) (string, erro
 		return "", fmt.Errorf("%w: %s", forge.ErrFileNotFound, path)
 	}
 
+	if strings.EqualFold(content.GetType(), "symlink") {
+		return "", &forge.FileSymlinkError{Path: path, Target: content.GetTarget()}
+	}
+
 	sha := strings.TrimSpace(content.GetSHA())
 	if strings.EqualFold(content.GetEncoding(), "none") && sha != "" {
 		return g.getFileBlob(ctx, branch, path, sha)

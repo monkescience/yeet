@@ -98,3 +98,75 @@ func TestRefusedServiceLocationDiagnosticNamesProviderAndRemedy(t *testing.T) {
 		slog.String("endpoint", "http://devops.example"),
 	}, diagnostic.attrs)
 }
+
+func TestSymlinkFileDiagnosticDescribesEveryRole(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		role    release.FileRole
+		target  string
+		path    string
+		link    string
+		message string
+	}{
+		{
+			name:    "changelog",
+			role:    release.FileRoleChangelog,
+			target:  "default",
+			path:    "CHANGELOG.md",
+			link:    "docs/CHANGELOG.md",
+			message: "changelog file is a symlink",
+		},
+		{
+			name:    "version file",
+			role:    release.FileRoleVersionFile,
+			target:  "default",
+			path:    "VERSION.txt",
+			link:    "meta/VERSION.txt",
+			message: "version file is a symlink",
+		},
+		{
+			name:    "unknown role",
+			role:    "",
+			path:    "RELEASE.md",
+			link:    "docs/RELEASE.md",
+			message: "release file is a symlink",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			// given: a release failure carrying a symlinked release file error
+			err := fmt.Errorf("validate release files: %w", &release.SymlinkFileError{
+				Role:       test.role,
+				Target:     test.target,
+				Path:       test.path,
+				LinkTarget: test.link,
+			})
+
+			// when: describing the symlinked release file error
+			diagnostic := diagnostic{message: "release could not be completed"}
+			described := describeSymlinkFile(&diagnostic, err)
+
+			// then: the diagnostic names the file role, configured path, link target, and remedy
+			testastic.True(t, described)
+			testastic.Equal(t, test.message, diagnostic.message)
+			testastic.Equal(t, "configure the real file instead of the symlink", diagnostic.hint)
+
+			expectedAttrs := make([]slog.Attr, 0, 3)
+			if test.target != "" {
+				expectedAttrs = append(expectedAttrs, slog.String("target", test.target))
+			}
+
+			expectedAttrs = append(
+				expectedAttrs,
+				slog.String("file_path", test.path),
+				slog.String("link_target", test.link),
+			)
+			testastic.DeepEqual(t, expectedAttrs, diagnostic.attrs)
+		})
+	}
+}
