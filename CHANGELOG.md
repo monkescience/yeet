@@ -1,5 +1,31 @@
 # Changelog
 
+## [v0.20.0](https://github.com/monkescience/yeet/compare/v0.19.0...v0.20.0) (2027-01-01)
+
+### ⚠ BREAKING CHANGES
+
+- **provider:** refuse redirects that could expose the token ([2a75e7e](https://github.com/monkescience/yeet/commit/2a75e7efcc189b52e98f864d7a7e18049ce51185))
+  > yeet no longer follows a provider redirect to another scheme, host, or port.
+  > The request fails and the token is not sent to the redirect target.
+  > Redirects within the same origin still work.
+  >
+  > You are affected if your configured provider URL redirects to a different origin, for example from an old hostname to a new one.
+  > Set `GITHUB_URL`, `GITLAB_URL`, or `AZURE_DEVOPS_URL` to the final HTTPS API URL.
+  > If the provider moved to a new hostname permanently, you can instead update the git remote and any `host` and `api_url` in `.yeet.yaml`.
+  >
+  > For Azure DevOps, yeet also refuses service locations that are not HTTPS when the configured URL is HTTPS.
+  > If you run Azure DevOps Server, configure it to advertise HTTPS URLs.
+
+### Bug Fixes
+
+- **deps:** update module gitlab.com/gitlab-org/api/client-go/v3 to v3.72.0 (#432) ([7ea1a89](https://github.com/monkescience/yeet/commit/7ea1a89be628aa87923896db52235f642253a253))
+- **deps:** update module github.com/google/uuid to v1.6.0 (#430) ([d9d7c51](https://github.com/monkescience/yeet/commit/d9d7c519c4859f4d82d5bf585df455d4edea38ff))
+- **deps:** update module github.com/charmbracelet/x/ansi to v0.12.2 (#429) ([833d70a](https://github.com/monkescience/yeet/commit/833d70aa88ff2f26ff041fd66f61b663521850cb))
+- **release:** refuse symlinked changelog and version files ([342401f](https://github.com/monkescience/yeet/commit/342401f783f7f3c92181e1bd3cff847fb9ef88a3))
+- **provider:** require repository host to be hostname or hostname:port ([bf1f0fb](https://github.com/monkescience/yeet/commit/bf1f0fbabac0e0b74c0fbdcd9a3d6ebe82e05069))
+- **provider:** refuse redirects that could expose the token ([2a75e7e](https://github.com/monkescience/yeet/commit/2a75e7efcc189b52e98f864d7a7e18049ce51185))
+- **deps:** update module github.com/charmbracelet/x/ansi to v0.12.1 (#423) ([d02c04d](https://github.com/monkescience/yeet/commit/d02c04d843c28d187e2947147cf14ea38e4dceb8))
+
 ## [v0.19.0](https://github.com/monkescience/yeet/compare/v0.18.7...v0.19.0) (2026-12-25)
 
 ### ⚠ BREAKING CHANGES
